@@ -51,6 +51,11 @@ export const API_ERROR_CODES = {
   INTERNAL_ERROR: 'INTERNAL_ERROR',
   ACTIVE_RUN_LIMIT: 'ACTIVE_RUN_LIMIT',
   RUN_STATE_CONFLICT: 'RUN_STATE_CONFLICT',
+  /** Haru voice mode: `HARU_SERVER_URL` is unset, the voice server is not deployed. */
+  HARU_NOT_CONFIGURED: 'HARU_NOT_CONFIGURED',
+  /** Haru voice mode: the rendered card exceeds the system-prompt cap — the
+   *  caller's cue to shorten the character's persona at the source. */
+  HARU_PROMPT_TOO_LONG: 'HARU_PROMPT_TOO_LONG',
 } as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[keyof typeof API_ERROR_CODES];
