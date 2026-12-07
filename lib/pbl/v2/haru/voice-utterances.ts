@@ -26,22 +26,33 @@ export interface CapturedUtterance {
   id: string;
   text: string;
   audio: Uint8Array;
+  /** 这段发言的音频时长(毫秒),音频条的进度轴;文本发言为 0。 */
+  durationMs: number;
 }
 
 // ---------------------------------------------------------------------------
 // Session-scoped audio store
 // ---------------------------------------------------------------------------
 
-const utteranceAudio = new Map<string, Uint8Array>();
+const utteranceAudio = new Map<string, { audio: Uint8Array; durationMs: number }>();
 
 /** Shelf one utterance's wire bytes for replay. The page holds them; a
  *  reload drops the shelf but keeps the message. */
-export function rememberUtteranceAudio(id: string, audio: Uint8Array): void {
-  if (audio.byteLength > 0) utteranceAudio.set(id, audio);
+export function rememberUtteranceAudio(
+  id: string,
+  audio: Uint8Array,
+  durationMs: number,
+): void {
+  if (audio.byteLength > 0) utteranceAudio.set(id, { audio, durationMs });
 }
 
 export function hasUtteranceAudio(id: string): boolean {
   return utteranceAudio.has(id);
+}
+
+/** 一段已上架发言的音频时长(毫秒);未上架返回 0——音频条据此隐身。 */
+export function utteranceDurationMs(id: string): number {
+  return utteranceAudio.get(id)?.durationMs ?? 0;
 }
 
 /** Test seam: drop the shelf between sessions. */
@@ -67,7 +78,7 @@ function isOpusHeaderPacket(packet: Uint8Array): boolean {
  *  decoder over the verbatim wire bytes. Works with no live session — 举手
  *  放下来之后,历史里的许洁仍然可以重播。 */
 export function playUtterance(id: string): void {
-  const audio = utteranceAudio.get(id);
+  const audio = utteranceAudio.get(id)?.audio;
   if (!audio || audio.byteLength === 0) return;
   try {
     if (!replayContext) {

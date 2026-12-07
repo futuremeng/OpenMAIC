@@ -123,7 +123,7 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
     if (fresh.length === 0) return;
     for (const u of fresh) {
       shelvedRef.current.add(u.id);
-      rememberUtteranceAudio(u.id, u.audio);
+      rememberUtteranceAudio(u.id, u.audio, u.durationMs);
     }
     onProjectChange(appendVoiceUtterances(project, fresh));
     // `project` deliberately stays out of the dep array: appending reads the
@@ -161,7 +161,7 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
     if (fresh.length === 0) return;
     for (const u of fresh) {
       learnerShelvedRef.current.add(u.id);
-      rememberUtteranceAudio(u.id, u.audio); // 空音频 no-op;上行缓存到位才有声
+      rememberUtteranceAudio(u.id, u.audio, u.durationMs); // 空音频 no-op;上行缓存到位才有声
     }
     onProjectChange(appendLearnerUtterances(project, fresh));
     for (const u of fresh) void polishLearnerUtterance(u.id, u.text);

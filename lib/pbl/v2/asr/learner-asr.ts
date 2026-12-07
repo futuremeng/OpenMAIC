@@ -31,6 +31,13 @@ export interface LearnerAsr {
 /** 超过这个空档即视为一段话说完:比一次换气长,比一次思考短。 */
 const UTTERANCE_CLOSE_MS = 2500;
 
+/** Web Speech 的中文转写在汉字之间塞空格(「我 这 本 书」)——气泡里每个
+ *  空格都是断行点,窄气泡里字被摊得像两端对齐。线程消息和书面整理都
+ *  不该带着这串空格进气泡:汉字相邻的空格删掉,拉丁/数字两侧保留。 */
+export function normalizeVerbatim(text: string): string {
+  return text.replace(/([\u4e00-\u9fff])[ \u3000]+(?=[\u4e00-\u9fff])/g, '$1');
+}
+
 interface SpeechRecognitionResultLike {
   isFinal: boolean;
   0: { transcript: string };
@@ -84,7 +91,7 @@ export function createLearnerAsr(options: LearnerAsrOptions): LearnerAsr | null 
 
   const closeUtterance = () => {
     clearTimer();
-    const text = verbatim.trim();
+    const text = normalizeVerbatim(verbatim).trim();
     verbatim = '';
     if (text) options.onUtterance(text);
   };

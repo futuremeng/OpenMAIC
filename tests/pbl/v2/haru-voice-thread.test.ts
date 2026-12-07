@@ -31,7 +31,7 @@ function projectFixture(overrides: Partial<PBLProjectV2> = {}): PBLProjectV2 {
 }
 
 function utterance(id: string, text: string): CapturedUtterance {
-  return { id, text, audio: Uint8Array.from([1, 2, 3]) };
+  return { id, text, audio: Uint8Array.from([1, 2, 3]), durationMs: 300 };
 }
 
 afterEach(() => clearUtteranceAudio());
@@ -77,8 +77,8 @@ describe('appendVoiceUtterances', () => {
 
 describe('utterance audio shelf', () => {
   it('shelves non-empty audio, skips empties, and clears on demand', () => {
-    rememberUtteranceAudio('u1', Uint8Array.from([9]));
-    rememberUtteranceAudio('u2', new Uint8Array());
+    rememberUtteranceAudio('u1', Uint8Array.from([9]), 900);
+    rememberUtteranceAudio('u2', new Uint8Array(), 0);
     expect(hasUtteranceAudio('u1')).toBe(true);
     expect(hasUtteranceAudio('u2')).toBe(false);
     clearUtteranceAudio();

@@ -23,7 +23,6 @@ import {
   Lightbulb,
   Loader2,
   MessageSquare,
-  RotateCcw,
 } from 'lucide-react';
 import { AvatarDisplay } from '@/components/ui/avatar-display';
 import { SpeechButton } from '@/components/audio/speech-button';
@@ -46,7 +45,8 @@ import {
   transitionProjectUiPhase,
 } from '@/lib/pbl/v2/operations/kernel/runtime-events';
 import { stripEvaluationTail } from '@/lib/pbl/v2/operations/runtime/eval-tail-parser';
-import { hasUtteranceAudio, playUtterance } from '@/lib/pbl/v2/haru/voice-utterances';
+import { hasUtteranceAudio } from '@/lib/pbl/v2/haru/voice-utterances';
+import { VoiceAudioBar } from './voice-audio-bar';
 import { isTaskCompletionReadyMessageContent } from '@/lib/pbl/v2/operations/kernel/task-completion';
 import { cn } from '@/lib/utils/cn';
 import { useInstructorStream, type StreamDisplayState } from './use-instructor-stream';
@@ -1019,8 +1019,8 @@ function MessageBubble({
     const name = character?.name ?? agentName;
     const content = trimmedPBLText(message.content);
     if (!content) return null;
-    // 实时模式的发言就是这条线里的一条普通消息;`voiceUtteranceId` 只决定
-    // 气泡里能不能重播——音频在页内架子上,刷新后消息仍在、声音不再。
+    // 实时模式的发言就是这条线里的一条普通消息;语音形态和文本形态一眼
+    // 可辨——有音频条的就是说过的话,文本发言没有这一条。
     const replayable = message.voiceUtteranceId && hasUtteranceAudio(message.voiceUtteranceId);
     return (
       <div className="flex justify-start">
@@ -1028,16 +1028,8 @@ function MessageBubble({
         <div className="ml-2 max-w-[85%] rounded-2xl border border-amber-200/20 bg-amber-100/[0.06] px-4 py-3 text-sm text-card-foreground shadow-[0_12px_30px_rgba(6,16,34,0.22)]">
           <div className="mb-1 flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-amber-200/80">
             <span>{name}</span>
-            {replayable && (
-              <button
-                type="button"
-                onClick={() => playUtterance(message.voiceUtteranceId!)}
-                title={t('pbl.v2.scene.voiceReplay')}
-                aria-label={t('pbl.v2.scene.voiceReplay')}
-                className="rounded p-0.5 text-amber-200/60 transition-colors hover:bg-amber-200/10 hover:text-amber-100"
-              >
-                <RotateCcw className="h-3 w-3" aria-hidden />
-              </button>
+            {replayable && message.voiceUtteranceId && (
+              <VoiceAudioBar utteranceId={message.voiceUtteranceId} tone="amber" />
             )}
           </div>
           <MarkdownText content={content} />
@@ -1090,13 +1082,10 @@ function MessageBubble({
   );
   if (!displayContent) return null;
 
-  // 实时模式的学员发言:语音形态的气泡——`displayContent` 是与录音一致
-  // 的 ASR 原文(默认展示,录音重播时对得上),书面整理版异步到达后
-  // 才多一个展开;整理失败只是没有展开,原文永远是记录。
+  // 实时模式的学员发言:语音形态的气泡——音频条 + 双文本。
   if (isUser && (message.polishedContent || message.voiceUtteranceId)) {
     const polished = message.polishedContent ? trimmedPBLText(message.polishedContent) : '';
-    const replayable =
-      message.voiceUtteranceId && hasUtteranceAudio(message.voiceUtteranceId);
+    const replayable = message.voiceUtteranceId && hasUtteranceAudio(message.voiceUtteranceId);
     return (
       <div className="flex justify-end">
         <div
@@ -1105,29 +1094,12 @@ function MessageBubble({
             'bg-gradient-to-br from-primary to-violet-400 text-primary-foreground shadow-[0_14px_34px_rgba(124,92,255,0.24)]',
           )}
         >
-          {replayable && (
-            <button
-              type="button"
-              onClick={() => playUtterance(message.voiceUtteranceId!)}
-              title={t('pbl.v2.scene.voiceReplay')}
-              aria-label={t('pbl.v2.scene.voiceReplay')}
-              className="mb-1.5 inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] opacity-80 transition-opacity hover:opacity-100"
-            >
-              <RotateCcw className="h-3 w-3" aria-hidden />
-              <span>{t('pbl.v2.scene.voiceReplay')}</span>
-            </button>
+          {replayable && message.voiceUtteranceId && (
+            <div className="-ml-1.5 mb-2 border-b border-white/15 pb-2">
+              <VoiceAudioBar utteranceId={message.voiceUtteranceId} tone="violet" />
+            </div>
           )}
-          <div className="whitespace-pre-wrap break-words">{displayContent}</div>
-          {polished && (
-            <details className="mt-2 border-t border-white/20 pt-1.5">
-              <summary className="cursor-pointer select-none text-[11px] opacity-75 transition-opacity hover:opacity-100">
-                {t('pbl.v2.scene.voicePolished')}
-              </summary>
-              <div className="mt-1 whitespace-pre-wrap break-words opacity-90">
-                {polished}
-              </div>
-            </details>
-          )}
+          <LearnerUtteranceText verbatim={displayContent} polished={polished} />
         </div>
       </div>
     );
@@ -1157,6 +1129,39 @@ function MessageBubble({
       >
         <div className="whitespace-pre-wrap break-words">{displayContent}</div>
       </div>
+    </div>
+  );
+}
+
+/** 实时模式的双文本:默认展示整理版(可读),一键切回与录音一致的
+ *  ASR 原文(可证)。整理还没回来时先显示原文加「整理中」——回来后
+ *  自动换默认,不打断阅读。左对齐:逐字转写的残留空格不再把字摊开。 */
+function LearnerUtteranceText({
+  verbatim,
+  polished,
+}: {
+  readonly verbatim: string;
+  readonly polished: string;
+}) {
+  const { t } = useI18n();
+  const [showRaw, setShowRaw] = useState(false);
+  const text = polished && !showRaw ? polished : verbatim;
+  return (
+    <div className="text-left">
+      <div className="whitespace-pre-wrap break-words">{text}</div>
+      {polished ? (
+        <button
+          type="button"
+          onClick={() => setShowRaw((v) => !v)}
+          className="mt-1.5 text-[11px] underline-offset-2 opacity-75 transition-opacity hover:underline hover:opacity-100"
+        >
+          {showRaw ? t('pbl.v2.scene.voiceShowPolished') : t('pbl.v2.scene.voiceShowRaw')}
+        </button>
+      ) : (
+        <span className="mt-1.5 block text-[11px] opacity-60">
+          {t('pbl.v2.scene.voicePolishing')}
+        </span>
+      )}
     </div>
   );
 }

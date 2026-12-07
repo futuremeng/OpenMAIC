@@ -167,7 +167,10 @@ export function useHaruVoice(): HaruVoiceSession {
         // The chat timeline shelves audio by this id; the hook only holds
         // the captured record the scenario stage folds into the thread.
         if (mountedRef.current) {
-          setUtterances((prev) => [...prev, { id: capturedUtteranceId(), ...utterance }]);
+          setUtterances((prev) => [
+            ...prev,
+            { id: capturedUtteranceId(), ...utterance },
+          ]);
         }
       },
       onError: (message) => {
@@ -185,10 +188,15 @@ export function useHaruVoice(): HaruVoiceSession {
           // 和许洁侧重播对称:ASR 闭合话轮的同一时刻拉走客户端缓存的
           // 上行音频——她的话有文字也有声音。空手时音频为空,文本仍是
           // 记录;scenario-stage 把字节上架后气泡才出重播按钮。
-          const audio = clientRef.current?.takeLearnerUtteranceAudio() ?? new Uint8Array();
+          const taken = clientRef.current?.takeLearnerUtteranceAudio() ?? null;
           setLearnerUtterances((prev) => [
             ...prev,
-            { id: capturedUtteranceId(), text: verbatim, audio },
+            {
+              id: capturedUtteranceId(),
+              text: verbatim,
+              audio: taken?.audio ?? new Uint8Array(),
+              durationMs: taken?.durationMs ?? 0,
+            },
           ]);
         }
       },

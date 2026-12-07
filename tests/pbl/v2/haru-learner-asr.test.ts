@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createLearnerAsr } from '@/lib/pbl/v2/asr/learner-asr';
+import { createLearnerAsr, normalizeVerbatim } from '@/lib/pbl/v2/asr/learner-asr';
 import {
   appendLearnerUtterances,
   polishLearnerMessage,
@@ -64,7 +64,25 @@ afterEach(() => {
   FakeRecognition.latest = null;
 });
 
+describe('normalizeVerbatim', () => {
+  it('strips spaces between CJK characters, keeps latin and digit spacing', () => {
+    expect(normalizeVerbatim('我 这本书 是 精神 文化 产 品')).toBe('我这本书是精神文化产品');
+    expect(normalizeVerbatim('出版学 2022 年版')).toBe('出版学 2022 年版');
+    expect(normalizeVerbatim('Web 2.0 的 出版')).toBe('Web 2.0 的出版');
+  });
+});
+
 describe('learner ASR (实时模式学员侧转写)', () => {
+  it('closes an utterance normalized: ASR spacing never reaches the bubble', () => {
+    const closed: string[] = [];
+    createLearnerAsr({ lang: 'zh-CN', onUtterance: (t) => closed.push(t) });
+    const rec = FakeRecognition.latest!;
+
+    rec.emit({ text: '我 认为 这本 书 是 ', isFinal: true });
+    vi.advanceTimersByTime(2600);
+    expect(closed).toEqual(['我认为这本书是']);
+  });
+
   it('closes an utterance on a 2.5 s silence gap, verbatim', () => {
     const closed: string[] = [];
     const asr = createLearnerAsr({ lang: 'zh-CN', onUtterance: (t) => closed.push(t) });
@@ -144,7 +162,7 @@ function projectWithThread(): PBLProjectV2 {
 describe('appendLearnerUtterances + polishLearnerMessage', () => {
   it('lands 苏晚清 closed utterance as an ordinary user message', () => {
     const project = appendLearnerUtterances(projectWithThread(), [
-      { id: 'utt_1', text: '我认为社会效益在先', audio: new Uint8Array() },
+      { id: 'utt_1', text: '我认为社会效益在先', audio: new Uint8Array(), durationMs: 0 },
     ]);
     const messages = project.threads[0]!.messages;
     expect(messages).toHaveLength(1);
@@ -159,7 +177,7 @@ describe('appendLearnerUtterances + polishLearnerMessage', () => {
 
   it('polishLearnerMessage fills polishedContent by utterance id', () => {
     const project = appendLearnerUtterances(projectWithThread(), [
-      { id: 'utt_1', text: '嗯我认为…双效统一', audio: new Uint8Array() },
+      { id: 'utt_1', text: '嗯我认为…双效统一', audio: new Uint8Array(), durationMs: 0 },
     ]);
     const polished = polishLearnerMessage(project, 'utt_1', '  我认为这本传记是双效统一的。  ');
     expect(polished.threads[0]!.messages[0]!.polishedContent).toBe('我认为这本传记是双效统一的。');
@@ -167,7 +185,7 @@ describe('appendLearnerUtterances + polishLearnerMessage', () => {
 
   it('polishLearnerMessage is a no-op for unknown or already-polished ids', () => {
     const project = appendLearnerUtterances(projectWithThread(), [
-      { id: 'utt_1', text: '原话', audio: new Uint8Array() },
+      { id: 'utt_1', text: '原话', audio: new Uint8Array(), durationMs: 0 },
     ]);
     const unknown = polishLearnerMessage(project, 'utt_nope', '别处');
     expect(unknown).toBe(project);
@@ -179,7 +197,7 @@ describe('appendLearnerUtterances + polishLearnerMessage', () => {
 
   it('empty polish text never lands', () => {
     const project = appendLearnerUtterances(projectWithThread(), [
-      { id: 'utt_1', text: '原话', audio: new Uint8Array() },
+      { id: 'utt_1', text: '原话', audio: new Uint8Array(), durationMs: 0 },
     ]);
     expect(polishLearnerMessage(project, 'utt_1', '   ')).toBe(project);
   });

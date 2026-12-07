@@ -112,6 +112,9 @@ export interface HaruVoiceClientOptions {
 export interface HaruUtterance {
   text: string;
   audio: Uint8Array;
+  /** 这段发言的音频时长(毫秒)——音频条的进度轴。按帧数算:下行一帧
+   *  3200 样本 @ 24 kHz = 133.3 ms。 */
+  durationMs: number;
 }
 
 export interface HaruVoiceClient {
@@ -126,7 +129,7 @@ export interface HaruVoiceClient {
   /** 苏晚清自上次拉取以来累积的上行音频(Ogg 线上字节)。学员话轮由 ASR
    *  闭合时拉走一次:有她的话就有她的声音,和许洁侧重播对称。空手时
    *  返回 null——文本仍是记录,声音只是附件。 */
-  takeLearnerUtteranceAudio(): Uint8Array | null;
+  takeLearnerUtteranceAudio(): { audio: Uint8Array; durationMs: number } | null;
   state(): HaruVoiceState;
 }
 
@@ -182,7 +185,9 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
       audio.set(part, offset);
       offset += part.byteLength;
     }
-    options.onUtterance?.({ text: pendingUtteranceText, audio });
+    // 下行一帧 3200 样本 @ 24 kHz = 133.3 ms;音频条的进度轴按帧数算。
+    const durationMs = Math.round(pendingUtteranceAudio.length * 133.333);
+    options.onUtterance?.({ text: pendingUtteranceText, audio, durationMs });
     pendingUtteranceAudio = [];
     pendingUtteranceText = '';
     lastUtteranceTextAt = -1;
@@ -544,11 +549,14 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
         audio.set(part, offset);
         offset += part.byteLength;
       }
+      const frameCount = pendingLearnerAudio.length;
       pendingLearnerAudio = [];
       learnerAudioBytes = 0;
       learnerEverSpoke = false;
       learnerQuietMs = 0;
-      return audio;
+      // 上行一帧 HARU_FRAME_SAMPLES 样本 @ 24 kHz。
+      const durationMs = Math.round(frameCount * (HARU_FRAME_SAMPLES / HARU_CAPTURE_SAMPLE_RATE) * 1000);
+      return { audio, durationMs };
     },
 
     start() {

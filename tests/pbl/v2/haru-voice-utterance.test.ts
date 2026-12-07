@@ -420,10 +420,11 @@ describe('Haru voice client utterance pairing', () => {
     }
     emitEncodedPage(Uint8Array.from([14]));
 
-    const audio = client.takeLearnerUtteranceAudio();
-    expect(audio).not.toBeNull();
+    const taken = client.takeLearnerUtteranceAudio();
+    expect(taken).not.toBeNull();
+    expect(taken!.durationMs).toBe(80); // 2 frames × 40 ms
     const recovered = await import('@/lib/pbl/v2/haru/ogg').then(
-      (m) => new m.HaruOggDemuxer().feed(audio!),
+      (m) => new m.HaruOggDemuxer().feed(taken!.audio),
     );
     // 前两页是 OpusHead/OpusTags 元数据,和重播时一样滤掉。
     const packets = recovered.filter(
