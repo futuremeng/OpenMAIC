@@ -120,6 +120,10 @@ export function useHaruVoice(): HaruVoiceSession {
           learnerName: learner?.name,
           beatObjective: currentBeatObjective(project),
           language: project.language,
+          // A course may pin a real voice for its scenario character (a
+          // recorded lecture clip uploaded via reference_audio); without it
+          // the language's built-in reference starts the session.
+          referenceAudioId: (character as { referenceAudioId?: unknown }).referenceAudioId,
         }),
       });
     } catch (err) {
