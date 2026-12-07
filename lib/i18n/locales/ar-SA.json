@@ -953,6 +953,7 @@
         "voiceStart": "التدريب الصوتي",
         "voiceStop": "إيقاف التدريب الصوتي",
         "voiceReplay": "إعادة تشغيل هذا الكلام",
+        "voicePolished": "النسخة المكتوبة",
         "voiceConnecting": "جارٍ الاتصال…",
         "voiceListening": "أستمع — تفضّل بالكلام.",
         "voiceDraining": "إنهاء — دعها تُكمل…",

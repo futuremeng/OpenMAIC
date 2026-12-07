@@ -953,6 +953,7 @@
         "voiceStart": "Voice practice",
         "voiceStop": "Stop voice practice",
         "voiceReplay": "Replay this utterance",
+        "voicePolished": "Written version",
         "voiceConnecting": "Connecting…",
         "voiceListening": "Listening — go ahead.",
         "voiceDraining": "Wrapping up — letting her finish…",

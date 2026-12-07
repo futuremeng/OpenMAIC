@@ -35,8 +35,10 @@ import { cn } from '@/lib/utils/cn';
 import { PBL_SIMULATOR_AGENT_ID } from '@/lib/pbl/v2/operations/kernel/progress';
 import { useHaruVoice, useHaruVoiceAvailability } from '@/lib/pbl/v2/haru/use-haru-voice';
 import {
+  appendLearnerUtterances,
   appendVoiceUtterances,
   hasUtteranceAudio,
+  polishLearnerMessage,
   rememberUtteranceAudio,
 } from '@/lib/pbl/v2/haru/voice-utterances';
 import { SceneBackdrop } from './scene-backdrop';
@@ -129,6 +131,39 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
     // would re-append the same shelf entries after a reload restores them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voice.utterances, onProjectChange]);
+
+  // 实时模式的学员一侧:苏晚清的闭合话轮(浏览器 ASR 转写)以普通
+  // `user` 消息落进同一条线程。整理后落条,书面版异步补——气泡先显示
+  // 与录音一致的 ASR 原文,整理回来后才多一个「书面整理」展开。
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const learnerShelvedRef = useRef(new Set<string>());
+  const polishLearnerUtterance = useCallback(async (utteranceId: string, verbatim: string) => {
+    try {
+      const response = await fetch('/api/pbl/v2/polish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: verbatim }),
+      });
+      if (!response.ok || !onProjectChange) return;
+      const body = (await response.json().catch(() => null)) as { text?: unknown } | null;
+      if (typeof body?.text !== 'string' || !onProjectChange) return;
+      // 整理回来时可能已过了几秒——许洁又说了几句。读 projectRef 拿
+      // 最新 project,而不是闭包里那份陈的。
+      onProjectChange(polishLearnerMessage(projectRef.current, utteranceId, body.text));
+    } catch {
+      /* 整理失败只是少一个书面版按钮,原文仍在 */
+    }
+  }, [onProjectChange]);
+  useEffect(() => {
+    if (!onProjectChange) return;
+    const fresh = voice.learnerUtterances.filter((u) => !learnerShelvedRef.current.has(u.id));
+    if (fresh.length === 0) return;
+    for (const u of fresh) learnerShelvedRef.current.add(u.id);
+    onProjectChange(appendLearnerUtterances(project, fresh));
+    for (const u of fresh) void polishLearnerUtterance(u.id, u.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voice.learnerUtterances, onProjectChange]);
 
   const voiceFailure = voice.error || voice.tooLong;
 

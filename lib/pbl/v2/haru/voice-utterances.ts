@@ -157,6 +157,61 @@ export function appendVoiceUtterances(
   return { ...project, threads };
 }
 
+/** 实时对话的学员一侧:苏晚清闭合的话轮以普通 `user` 消息落进同一条
+ *  simulator 线程——同一时间线、同一种气泡。`content` 是 ASR 原文(与
+ *  录音一致,含语气词);书面整理版异步到达后由
+ *  `polishLearnerMessage` 补上。消息 id 就是话轮 id:整理结果按 id
+ *  找回这条消息。 */
+export function appendLearnerUtterances(
+  project: PBLProjectV2,
+  captured: CapturedUtterance[],
+): PBLProjectV2 {
+  if (captured.length === 0) return project;
+  let appended = false;
+  const threads = project.threads.map((thread) => {
+    if (thread.agentId !== PBL_SIMULATOR_AGENT_ID) return thread;
+    appended = true;
+    return {
+      ...thread,
+      messages: [
+        ...thread.messages,
+        ...captured.map((utterance) => ({
+          id: utterance.id,
+          agentId: PBL_SIMULATOR_AGENT_ID,
+          roleType: 'user' as const,
+          content: utterance.text,
+          ts: new Date().toISOString(),
+          voiceUtteranceId: utterance.id,
+        })),
+      ],
+    };
+  });
+  if (!appended) return project;
+  return { ...project, threads };
+}
+
+/** 书面整理版到位:按话轮 id 找到那条学员消息,补上 `polishedContent`。
+ *  纯函数:找不到(id 不在,或已整理过)就返回原 project。 */
+export function polishLearnerMessage(
+  project: PBLProjectV2,
+  utteranceId: string,
+  polished: string,
+): PBLProjectV2 {
+  const text = polished.trim();
+  if (!text) return project;
+  let touched = false;
+  const threads = project.threads.map((thread) => {
+    const messages = thread.messages.map((message) => {
+      if (message.id !== utteranceId || message.polishedContent) return message;
+      touched = true;
+      return { ...message, polishedContent: text };
+    });
+    return touched ? { ...thread, messages } : thread;
+  });
+  if (!touched) return project;
+  return { ...project, threads };
+}
+
 /** A new utterance id: the audio shelf keys on it; the message id stays the
  *  kernel's own so the timeline never sees a foreign shape. */
 export function capturedUtteranceId(): string {

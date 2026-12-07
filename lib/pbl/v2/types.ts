@@ -482,6 +482,10 @@ export interface PBLChatMessage {
    *  an ordinary in-character line either way — voice is a way of speaking,
    *  not a shape of message. */
   voiceUtteranceId?: string;
+  /** SCENARIO ONLY. 实时模式双文本:`content` 存与录音一致的 ASR 原文
+   *  (含嗯啊等语气词),这里存 LLM 整理后的书面版——删语气词、不改
+   *  事实、不加信息。只有语音发言才有,落条后异步到达。 */
+  polishedContent?: string;
 }
 
 /** Contract thread seat plus app-owned typed message history. */

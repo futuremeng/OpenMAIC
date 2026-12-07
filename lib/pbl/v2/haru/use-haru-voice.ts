@@ -23,6 +23,7 @@ import type { PBLProjectV2 } from '../types';
 import { trimmedPBLText } from '../readers';
 import { createHaruVoiceClient, type HaruVoiceClient, type HaruVoiceState } from './voice-client';
 import { capturedUtteranceId, type CapturedUtterance } from './voice-utterances';
+import { createLearnerAsr, type LearnerAsr } from '../asr/learner-asr';
 
 const log = createLogger('PBL v2 Haru Voice Hook');
 
@@ -72,6 +73,9 @@ export interface HaruVoiceSession {
   /** Model turns in order — each the transcript plus its buffered audio,
    *  shown as the scene's live captions with a per-utterance replay. */
   utterances: CapturedUtterance[];
+  /** 实时模式的学员一侧:苏晚清的闭合话轮(ASR 原文)——Haru 内部不
+   *  文本化学习者的语音,这份转写来自浏览器旁路 ASR。 */
+  learnerUtterances: CapturedUtterance[];
   /** The last failure, human-readable, or null. */
   error: string | null;
   /** True when Haru rejected the rendered card for length (422): the UI's cue
@@ -87,6 +91,8 @@ export interface HaruVoiceSession {
 export function useHaruVoice(): HaruVoiceSession {
   const [state, setState] = useState<HaruVoiceState>('idle');
   const [utterances, setUtterances] = useState<CapturedUtterance[]>([]);
+  const [learnerUtterances, setLearnerUtterances] = useState<CapturedUtterance[]>([]);
+  const asrRef = useRef<LearnerAsr | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tooLong, setTooLong] = useState(false);
   const clientRef = useRef<HaruVoiceClient | null>(null);
@@ -97,6 +103,8 @@ export function useHaruVoice(): HaruVoiceSession {
     return () => {
       mountedRef.current = false;
       // Unmount drains and closes the live session, mirroring a Stop press.
+      asrRef.current?.stop();
+      asrRef.current = null;
       void clientRef.current?.stop();
     };
   }, []);
@@ -108,6 +116,9 @@ export function useHaruVoice(): HaruVoiceSession {
     await clientRef.current?.stop().catch(() => undefined);
     clientRef.current = null;
     setUtterances([]);
+    setLearnerUtterances([]);
+    asrRef.current?.stop();
+    asrRef.current = null;
     setError(null);
     setTooLong(false);
 
@@ -165,6 +176,19 @@ export function useHaruVoice(): HaruVoiceSession {
       },
     });
     clientRef.current = client;
+    // 学员侧转写旁路:Haru 只听不写苏晚清的话,浏览器本地 ASR 并行
+    // 把她的话文本化——两条通路共用同一路麦克风。
+    asrRef.current = createLearnerAsr({
+      lang: project.language?.startsWith('zh') ? 'zh-CN' : (project.language ?? 'zh-CN'),
+      onUtterance: (verbatim) => {
+        if (mountedRef.current) {
+          setLearnerUtterances((prev) => [
+            ...prev,
+            { id: capturedUtteranceId(), text: verbatim, audio: new Uint8Array() },
+          ]);
+        }
+      },
+    });
     try {
       await client.start();
     } catch {
@@ -173,6 +197,8 @@ export function useHaruVoice(): HaruVoiceSession {
   }, []);
 
   const stop = useCallback(async () => {
+    asrRef.current?.stop();
+    asrRef.current = null;
     await clientRef.current?.stop();
   }, []);
 
@@ -180,5 +206,5 @@ export function useHaruVoice(): HaruVoiceSession {
     clientRef.current?.replay(utterance.audio);
   }, []);
 
-  return { state, utterances, error, tooLong, start, stop, replay };
+  return { state, utterances, learnerUtterances, error, tooLong, start, stop, replay };
 }

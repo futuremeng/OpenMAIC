@@ -1090,6 +1090,49 @@ function MessageBubble({
   );
   if (!displayContent) return null;
 
+  // 实时模式的学员发言:语音形态的气泡——`displayContent` 是与录音一致
+  // 的 ASR 原文(默认展示,录音重播时对得上),书面整理版异步到达后
+  // 才多一个展开;整理失败只是没有展开,原文永远是记录。
+  if (isUser && (message.polishedContent || message.voiceUtteranceId)) {
+    const polished = message.polishedContent ? trimmedPBLText(message.polishedContent) : '';
+    const replayable =
+      message.voiceUtteranceId && hasUtteranceAudio(message.voiceUtteranceId);
+    return (
+      <div className="flex justify-end">
+        <div
+          className={cn(
+            'max-w-[85%] rounded-2xl px-4 py-3 text-sm shadow-[0_12px_30px_rgba(6,16,34,0.22)]',
+            'bg-gradient-to-br from-primary to-violet-400 text-primary-foreground shadow-[0_14px_34px_rgba(124,92,255,0.24)]',
+          )}
+        >
+          {replayable && (
+            <button
+              type="button"
+              onClick={() => playUtterance(message.voiceUtteranceId!)}
+              title={t('pbl.v2.scene.voiceReplay')}
+              aria-label={t('pbl.v2.scene.voiceReplay')}
+              className="mb-1.5 inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] opacity-80 transition-opacity hover:opacity-100"
+            >
+              <RotateCcw className="h-3 w-3" aria-hidden />
+              <span>{t('pbl.v2.scene.voiceReplay')}</span>
+            </button>
+          )}
+          <div className="whitespace-pre-wrap break-words">{displayContent}</div>
+          {polished && (
+            <details className="mt-2 border-t border-white/20 pt-1.5">
+              <summary className="cursor-pointer select-none text-[11px] opacity-75 transition-opacity hover:opacity-100">
+                {t('pbl.v2.scene.voicePolished')}
+              </summary>
+              <div className="mt-1 whitespace-pre-wrap break-words opacity-90">
+                {polished}
+              </div>
+            </details>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (!isUser) {
     return (
       <InstructorMessageBubble
