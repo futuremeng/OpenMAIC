@@ -23,9 +23,30 @@ import type { PBLProjectV2 } from '../types';
 import { trimmedPBLText } from '../readers';
 import { createHaruVoiceClient, type HaruVoiceClient, type HaruVoiceState } from './voice-client';
 import { capturedUtteranceId, type CapturedUtterance } from './voice-utterances';
+import { stableVoiceSeed } from './haru-card';
 import { createLearnerAsr, type LearnerAsr } from '../asr/learner-asr';
 
 const log = createLogger('PBL v2 Haru Voice Hook');
+
+/** 声线稳定开关的存储键:'1' = 钉种子可复现(录课、示范);缺省/其他
+ *  = 自然方差(每场状态不同)。浏览器本地偏好,不进课程数据。 */
+export const HARU_VOICE_STABILITY_KEY = 'openmaic.haru.voiceStability';
+
+export function readVoiceStability(): boolean {
+  try {
+    return window.localStorage.getItem(HARU_VOICE_STABILITY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function writeVoiceStability(stable: boolean): void {
+  try {
+    window.localStorage.setItem(HARU_VOICE_STABILITY_KEY, stable ? '1' : '0');
+  } catch {
+    /* 隐私模式下写不进:本次会话内照用内存值 */
+  }
+}
 
 /** The subset of `/api/pbl/v2/haru/status` the entry gate reads. */
 interface HaruStatusResponse {
@@ -143,6 +164,10 @@ export function useHaruVoice(): HaruVoiceSession {
           // recorded lecture clip uploaded via reference_audio); without it
           // the language's built-in reference starts the session.
           referenceAudioId: (character as { referenceAudioId?: unknown }).referenceAudioId,
+          // 声线稳定:开关打开时钉住课程派生的种子——同一人设 + 同一
+          // 论证目标 = 可复现的演绎;默认不开,保留真人主持人的方差。
+          // 角色 id 是课程派生的稳定标识(标题会被改名)。
+          seed: readVoiceStability() ? stableVoiceSeed(character.id) : undefined,
         }),
       });
     } catch (err) {

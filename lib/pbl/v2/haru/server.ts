@@ -350,6 +350,8 @@ export interface HaruVoiceSessionInput {
    *  voice for the scene language starts the session (see module header). */
   referenceAudioId?: string;
   guidanceScale?: number;
+  /** 声线稳定:钉住采样种子的确定性演绎;省略 = 自然方差。 */
+  seed?: number;
 }
 
 export interface HaruVoiceSessionResult {
@@ -409,6 +411,7 @@ export async function createHaruVoiceSession(
     referenceAudioId,
     language: input.language,
     guidanceScale: input.guidanceScale,
+    seed: input.seed,
   });
 
   const id = await createHaruSession(serverUrl, payload);

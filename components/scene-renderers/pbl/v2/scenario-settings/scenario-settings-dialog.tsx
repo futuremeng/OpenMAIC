@@ -53,6 +53,7 @@ import {
   FlaskConical,
   Film,
   Loader2,
+  Mic,
   Settings2,
   Sparkles,
   Target,
@@ -62,6 +63,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui
 import { cn } from '@/lib/utils/cn';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { trimmedPBLText } from '@/lib/pbl/v2/readers';
+import { readVoiceStability, writeVoiceStability } from '@/lib/pbl/v2/haru/use-haru-voice';
 import type { PBLProjectV2, PBLScenarioCharacter, PBLScenarioConfig } from '@/lib/pbl/v2/types';
 
 /** Same cap as `PERSONA_MAX` in AgentRosterPanel — the persona field is the
@@ -389,6 +391,7 @@ export function ScenarioSettingsDialog({
   const { t } = useI18n();
 
   const [distillOpen, setDistillOpen] = useState(false);
+  const [voiceStable, setVoiceStable] = useState(readVoiceStability);
   const [sourceMaterial, setSourceMaterial] = useState('');
   const [distill, setDistill] = useState<DistillState>({ status: 'idle' });
 
@@ -835,6 +838,33 @@ export function ScenarioSettingsDialog({
                   placeholder={t('pbl.v2.settings.openingLinePlaceholder')}
                 />
               </div>
+            </SettingsSection>
+
+            {/* 语音演绎 — Haru 声线稳定开关:浏览器本地偏好,不进课程数据 */}
+            <SettingsSection
+              icon={<Mic className="h-3 w-3" />}
+              label={t('pbl.v2.settings.voiceSectionTitle')}
+              hint={t('pbl.v2.settings.voiceSectionHint')}
+            >
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={voiceStable}
+                  onChange={(event) => {
+                    setVoiceStable(event.target.checked);
+                    writeVoiceStability(event.target.checked);
+                  }}
+                  className="mt-0.5 size-4 accent-cyan-400"
+                />
+                <span className="min-w-0">
+                  <span className="block text-[13px] text-slate-200">
+                    {t('pbl.v2.settings.voiceStabilityLabel')}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] leading-snug text-slate-400">
+                    {t('pbl.v2.settings.voiceStabilityHint')}
+                  </span>
+                </span>
+              </label>
             </SettingsSection>
 
             {/* 分幕目标 — one editable objective per role-play beat */}

@@ -377,6 +377,9 @@ export interface HaruSessionPayloadInput {
   /** Voice guidance; clamped into Haru's accepted range, defaults to
    *  Haru's `DEFAULT_GUIDANCE_SCALE`. */
   guidanceScale?: number;
+  /** 声线稳定开关的载体:钉住采样种子,同一课程每次会话拿到可复现的
+   *  演绎。省略 = 自然方差(每场状态不同,真人主持人的样子)。 */
+  seed?: number;
 }
 
 /** The `POST /api/session` body: `{ system_prompt, reference_audio_id?,
@@ -385,6 +388,7 @@ export interface HaruSessionPayload {
   system_prompt: string;
   reference_audio_id?: string;
   guidance_scale: number;
+  seed?: number;
 }
 
 function clampGuidanceScale(value: number | undefined): number {
@@ -392,6 +396,18 @@ function clampGuidanceScale(value: number | undefined): number {
   const raw =
     typeof value === 'number' && Number.isFinite(value) ? value : HARU_DEFAULT_GUIDANCE_SCALE;
   return Math.min(max, Math.max(min, raw));
+}
+
+/** 课程派生的确定性种子(FNV-1a):同一课程永远同一种子——开关打开后,
+ *  同一份人设 + 同一论证目标的会话拿到同一条采样轨迹,可复现、可录课。
+ *  内容(beatObjective)变了照样不同——种子钉的是 RNG,不是台词。 */
+export function stableVoiceSeed(sourceId: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < sourceId.length; i += 1) {
+    hash ^= sourceId.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash;
 }
 
 /** Render the card and shape the session payload, enforcing Haru's 4000-char
@@ -422,5 +438,8 @@ export function buildHaruSessionPayload(input: HaruSessionPayloadInput): HaruSes
   };
   const referenceAudioId = trimmedPBLText(input.referenceAudioId);
   if (referenceAudioId) payload.reference_audio_id = referenceAudioId;
+  if (typeof input.seed === 'number' && Number.isFinite(input.seed)) {
+    payload.seed = Math.abs(Math.trunc(input.seed));
+  }
   return payload;
 }

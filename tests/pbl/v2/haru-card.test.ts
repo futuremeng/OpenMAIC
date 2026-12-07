@@ -8,6 +8,7 @@ import {
   HARU_SYSTEM_PROMPT_MAX_CHARS,
   HaruPromptTooLongError,
   buildHaruSessionPayload,
+  stableVoiceSeed,
   compileHaruCard,
   compileHaruTeacherCard,
   renderHaruCard,
@@ -176,6 +177,29 @@ describe('PBL v2 Haru card compiler', () => {
     expect(
       buildHaruSessionPayload({ card, template: zhTemplate, guidanceScale: -3 }).guidance_scale,
     ).toBe(1);
+  });
+
+  it('pins the sampling seed when the stability switch is on', () => {
+    const card = compileHaruCard({ character: character() });
+
+    // 默认:自然方差,种子不进 payload
+    const natural = buildHaruSessionPayload({ card, template: zhTemplate });
+    expect(natural).not.toHaveProperty('seed');
+
+    // 开关打开:课程派生的确定性种子,截断为非负整数
+    const stable = buildHaruSessionPayload({
+      card,
+      template: zhTemplate,
+      seed: stableVoiceSeed('char_xcfb599f86012'),
+    });
+    expect(stable.seed).toBe(stableVoiceSeed('char_xcfb599f86012'));
+    expect(stable.seed).toBeGreaterThanOrEqual(0);
+    expect(stableVoiceSeed('char_xcfb599f86012')).not.toBe(stableVoiceSeed('char_other'));
+
+    // 非有限数不落 payload
+    expect(
+      buildHaruSessionPayload({ card, template: zhTemplate, seed: Number.NaN }),
+    ).not.toHaveProperty('seed');
   });
 
   it('throws a descriptive error when no template can be resolved', () => {
