@@ -53,4 +53,25 @@ describe.runIf(live)('PBL v2 Haru server client (live)', () => {
     expect(result.templateSource).toBe('server');
     expect(result.referenceSource).toBe('server-default');
   });
+
+  it('starts a real voice session for the instructor (teacher card)', async () => {
+    const serverUrl = resolveHaruServerUrl(process.env.HARU_SERVER_URL)!;
+    const result = await createHaruVoiceSession(serverUrl, {
+      instructor: {
+        id: 'role-live',
+        name: '许洁',
+        description:
+          '出版学课程教师：武汉大学出版研究院副院长、智慧出版与数字文化系主任、教授、博导，《出版学基础教程》副主编。',
+      },
+      learnerName: '苏晚清',
+      situation: '论证会前的准备阶段，带练把理论读进心里。',
+      teachingPoints: ['能解释「把社会效益放在首位、双效统一」(C01-M12-07)'],
+      language: 'zh-CN',
+    });
+    expect(result.id).toMatch(/^[0-9a-f]{32}$/);
+    expect(result.systemPromptChars).toBeLessThanOrEqual(4000);
+    expect(result.templateSource).toBe('server');
+    expect(result.referenceSource).toBe('server-default');
+    expect(result.chatUrl).toContain('session_id=');
+  });
 });

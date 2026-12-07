@@ -9,6 +9,7 @@ import {
   HaruPromptTooLongError,
   buildHaruSessionPayload,
   compileHaruCard,
+  compileHaruTeacherCard,
   renderHaruCard,
   type HaruCard,
 } from '@/lib/pbl/v2/haru/haru-card';
@@ -181,5 +182,74 @@ describe('PBL v2 Haru card compiler', () => {
     const card = compileHaruCard({ character: character() });
 
     expect(() => buildHaruSessionPayload({ card })).toThrow(/card template/i);
+  });
+});
+
+describe('PBL v2 Haru teacher card compiler', () => {
+  function instructor() {
+    return {
+      id: 'role-1',
+      name: '许洁',
+      description:
+        '出版学课程教师：武汉大学出版研究院副院长、智慧出版与数字文化系主任、教授、博导，《出版学基础教程》副主编。',
+      systemPrompt: '',
+    };
+  }
+
+  it('falls back to the description as persona and weaves teaching rules', () => {
+    const card = compileHaruTeacherCard({ instructor: instructor() });
+
+    // The description carries the identity while no persona is distilled.
+    expect(card.persona?.split('\n\n')[0]).toContain('《出版学基础教程》副主编');
+    // Teaching rules follow it: 循循善诱, one question at a time, graph codes.
+    expect(card.persona).toContain('循循善诱');
+    expect(card.persona).toContain('一次只问一个问题');
+    expect(card.persona).toContain('C01-M12-07');
+    // The narration ban carries over — Haru voices these words too.
+    expect(card.persona).toContain('第一人称');
+    // The teacher's boundary is the counterpart rule's mirror: 不代劳.
+    expect(card.boundaries).toContain('不代劳');
+    expect(card.boundaries).not.toContain('不当教练');
+    expect(card.name).toBe('许洁');
+    expect(card.relationship).toContain('你的学生');
+  });
+
+  it('prefers a distilled systemPrompt over the description', () => {
+    const card = compileHaruTeacherCard({
+      instructor: { ...instructor(), systemPrompt: '许洁用教材原则带学生把理论站稳。' },
+    });
+
+    expect(card.persona?.split('\n\n')[0]).toBe('许洁用教材原则带学生把理论站稳。');
+    expect(card.persona).toContain('循循善诱');
+  });
+
+  it('weaves learner name, situation and teaching points into the card', () => {
+    const card = compileHaruTeacherCard({
+      instructor: instructor(),
+      learnerName: '苏晚清',
+      situation: '论证会前的准备阶段。',
+      teachingPoints: ['能解释双效统一(C01-M12-07)'],
+    });
+
+    expect(card.other_name).toBe('苏晚清');
+    expect(card.relationship).toContain('苏晚清');
+    expect(card.situation).toBe('论证会前的准备阶段。');
+    expect(card.persona).toContain('- 能解释双效统一(C01-M12-07)');
+    // No openingLine exists on the role: the field stays unset.
+    expect(card.openingLine).toBeUndefined();
+  });
+
+  it('renders the teacher card under the 4000-char cap', () => {
+    const card = compileHaruTeacherCard({
+      instructor: instructor(),
+      learnerName: '苏晚清',
+      teachingPoints: ['能区分本质与非本质属性(C01-M12-01)'],
+    });
+
+    const payload = buildHaruSessionPayload({ card, template: zhTemplate });
+
+    expect(payload.system_prompt.length).toBeLessThanOrEqual(HARU_SYSTEM_PROMPT_MAX_CHARS);
+    expect(payload.system_prompt).toContain('许洁');
+    expect(payload.guidance_scale).toBe(HARU_DEFAULT_GUIDANCE_SCALE);
   });
 });

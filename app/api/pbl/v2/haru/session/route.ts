@@ -50,13 +50,22 @@ export async function POST(req: NextRequest) {
     return apiError('INVALID_REQUEST', 400, 'Request body must be valid JSON.');
   }
   const character = body?.character;
-  if (
-    typeof character !== 'object' ||
-    character === null ||
-    typeof (character as { id?: unknown }).id !== 'string' ||
-    typeof (character as { persona?: unknown }).persona !== 'string'
-  ) {
-    return apiError('MISSING_REQUIRED_FIELD', 400, '`character` with `id` and `persona` is required.');
+  const hasCharacter =
+    typeof character === 'object' &&
+    character !== null &&
+    typeof (character as { id?: unknown }).id === 'string' &&
+    typeof (character as { persona?: unknown }).persona === 'string';
+  const instructor = body?.instructor;
+  const hasInstructor =
+    typeof instructor === 'object' &&
+    instructor !== null &&
+    typeof (instructor as { name?: unknown }).name === 'string';
+  if (!hasCharacter && !hasInstructor) {
+    return apiError(
+      'MISSING_REQUIRED_FIELD',
+      400,
+      '`character` with `id` and `persona`, or an `instructor` with `name`, is required.',
+    );
   }
 
   try {

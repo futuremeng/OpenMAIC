@@ -35,8 +35,10 @@ import {
   HaruPromptTooLongError,
   buildHaruSessionPayload,
   compileHaruCard,
+  compileHaruTeacherCard,
   resolveHaruCardTemplate,
   type HaruCardTemplate,
+  type HaruInstructorRole,
   type HaruSessionPayload,
 } from './haru-card';
 
@@ -310,13 +312,26 @@ export function pickHaruLiveTemplate(
 
 /** What the app hands over to start a voice session: the scenario character
  *  to voice plus the same scene facts `haru-card.ts`'s `HaruCompileInput`
- *  takes, and the optional per-session voice overrides. */
+ *  takes, and the optional per-session voice overrides.
+ *
+ *  One input voices exactly ONE side: `character` weaves the counterpart
+ *  card (`compileHaruCard`), `instructor` weaves the teacher card
+ *  (`compileHaruTeacherCard`, teaching rules instead of performance motive).
+ *  When both are present `instructor` wins — the teacher is the side worth
+ *  starting a session for first, and a caller asking for both wants the
+ *  teacher. */
 export interface HaruVoiceSessionInput {
-  character: PBLScenarioCharacter;
+  character?: PBLScenarioCharacter;
+  /** The instructor role to voice instead of the scenario character. */
+  instructor?: HaruInstructorRole;
   learnerRole?: string;
   learnerName?: string;
   /** The current role-play beat's private objective, when authored. */
   beatObjective?: string;
+  /** Teacher card only: where the course stands right now. */
+  situation?: string;
+  /** Teacher card only: the gains / graph codes to teach toward. */
+  teachingPoints?: string[];
   /** BCP-47 code of the scene language. */
   language?: string;
   /** An already-uploaded reference id; when blank the server's built-in
@@ -361,13 +376,21 @@ export async function createHaruVoiceSession(
   const uploadedReference = trimmedPBLText(input.referenceAudioId);
   const referenceAudioId = uploadedReference || pickHaruDefaultReferenceId(config, input.language);
 
-  const card = compileHaruCard({
-    character: input.character,
-    learnerRole: input.learnerRole,
-    learnerName: input.learnerName,
-    beatObjective: input.beatObjective,
-    language: input.language,
-  });
+  const card = input.instructor
+    ? compileHaruTeacherCard({
+        instructor: input.instructor,
+        learnerName: input.learnerName,
+        situation: input.situation,
+        teachingPoints: input.teachingPoints,
+        language: input.language,
+      })
+    : compileHaruCard({
+        character: input.character!,
+        learnerRole: input.learnerRole,
+        learnerName: input.learnerName,
+        beatObjective: input.beatObjective,
+        language: input.language,
+      });
   const payload: HaruSessionPayload = buildHaruSessionPayload({
     card,
     template,

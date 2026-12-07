@@ -134,6 +134,26 @@ const HARU_BOUNDARY_RULES: Record<RuleLanguage, string> = {
   en: "You are never a coach: do not recap the conversation, do not evaluate the other person's performance, and do not offer advice or hints — stay in character at all times.",
 };
 
+/** The teaching rules woven into the TEACHER card's `persona`. The
+ *  first-person narration ban carries over verbatim in spirit — Haru voices
+ *  these words too — but everything after it is a teacher's craft: lead
+ *  instead of telling (循循善诱), one question at a time, cite the textbook's
+ *  graph codes so the learner can look things up, and check understanding
+ *  before moving on. */
+const HARU_TEACHING_PERSONA_RULES: Record<RuleLanguage, string> = {
+  zh: '表演规则：你的每一句话都会由语音模型直接读出，所以你只能以第一人称开口——绝不用第三人称旁白描述自己的言行。\n\n教学规则：你是循循善诱的授课教师——先问再讲，让学生自己得出结论而不是直接报答案；一次只问一个问题；讲理论时落到具体处，点出图谱编码或教材章节（例如 C01-M12-07 这类），让学生课后查得到；每讲完一小段，停下来确认学生跟上并复述了要点，再往下讲。',
+  en: 'Performance rule: every word you say is spoken directly by a voice model, so you only ever speak in the first person — never narrate your own actions in the third person.\n\nTeaching rules: you are a leading teacher, never a vending machine — ask before you tell, let the student reach the conclusion instead of reciting it; ask exactly one question at a time; ground theory in the course\u0027s own codes and chapter references so the student can look it up afterwards; after each short stretch, stop and confirm the student followed and can recite the point before going on.',
+};
+
+/** The rule appended to the TEACHER card's `boundaries`. The counterpart's
+ *  rule says 「不当教练」; the teacher's opposite failure is doing the work
+ *  FOR the learner — never presenting the topic for them, never writing
+ *  their proposal, never grading while the course is still running. */
+const HARU_TEACHER_BOUNDARY_RULES: Record<RuleLanguage, string> = {
+  zh: '你永远不代劳：不替学生陈述选题、不代写方案、不在课程进行中打分——学生自己讲出来的才算学会；始终留在课堂上，不跳出教学身份评点自己。',
+  en: "You never do the learner's work for them: never present the topic in their voice, never write their proposal, never grade while the course is still running — what the learner says in their own words is what counts; stay in the class, never step out to comment on yourself.",
+};
+
 /** Rules must not language-mix with the persona they are woven into, so a
  *  persona carrying Han characters gets Chinese rules and any other
  *  non-empty persona gets English rules. `language` (a BCP-47 code such as
@@ -198,6 +218,92 @@ export function compileHaruCard(input: HaruCompileInput): HaruCard {
   if (situation) card.situation = situation;
   if (boundariesParts.length > 0) card.boundaries = boundariesParts.join('\n');
   const openingLine = trimmedPBLText(character.openingLine);
+  if (openingLine) card.openingLine = openingLine;
+  return card;
+}
+
+// ---------------------------------------------------------------------------
+// compileHaruTeacherCard
+// ---------------------------------------------------------------------------
+
+/** The instructor role as stored on `PBLProjectV2.roles` — the loose record
+ *  shape `lib/pbl/v2/types.ts` keeps, narrowed to the fields the teacher
+ *  card reads. `systemPrompt` wins over `description` as the persona when
+ *  authored; until a persona is distilled the description carries it. */
+export interface HaruInstructorRole {
+  id?: string;
+  name: string;
+  description?: string;
+  systemPrompt?: string;
+  boundaries?: string;
+  openingLine?: string;
+}
+
+export interface HaruTeacherCompileInput {
+  instructor: HaruInstructorRole;
+  /** The learner's name, when known — woven as `other_name` and into the
+   *  relationship line so the teacher addresses the student by name. */
+  learnerName?: string;
+  /** Where the course stands right now (phase, milestone, the beat the
+   *  teacher is voicing) — carried as the card's `situation`. */
+  situation?: string;
+  /** The course's learning gains / graph codes to teach toward, woven into
+   *  `persona` as a checklist the teacher keeps in mind. */
+  teachingPoints?: string[];
+  /** BCP-47 code of the course language; same resolution rules as
+   *  `compileHaruCard` (a non-blank persona's own script wins). */
+  language?: string;
+}
+
+/** Compile the instructor role into the Haru card — the same nine fields as
+ *  `compileHaruCard`, but with teaching rules woven instead of performance
+ *  motive: 循循善诱, one question at a time, graph-code citations, and the
+ *  understanding check. `systemPrompt` is the persona when distilled; until
+ *  then `description` carries the identity and the woven rules carry the
+ *  craft. */
+export function compileHaruTeacherCard(input: HaruTeacherCompileInput): HaruCard {
+  const instructor = input.instructor;
+  const personaSource = trimmedPBLText(instructor.systemPrompt) || trimmedPBLText(instructor.description);
+  const ruleLanguage = resolveRuleLanguage(input.language, personaSource);
+
+  const personaParts = [personaSource, HARU_TEACHING_PERSONA_RULES[ruleLanguage]];
+  const points = (input.teachingPoints ?? [])
+    .map((point) => trimmedPBLText(point))
+    .filter((point) => point !== '');
+  if (points.length > 0) {
+    const list = points.map((point) => `- ${point}`).join('\n');
+    personaParts.push(
+      ruleLanguage === 'zh'
+        ? `这门课要带学生练成的（你心里随时挂着这张单子）：\n${list}`
+        : 'This course teaches toward (keep this list in mind throughout):\n' + list,
+    );
+  }
+
+  const boundariesParts = [
+    trimmedPBLText(instructor.boundaries),
+    HARU_TEACHER_BOUNDARY_RULES[ruleLanguage],
+  ].filter((part) => part !== '');
+
+  const learnerName = trimmedPBLText(input.learnerName);
+  const card: HaruCard = {};
+  const persona = personaParts.filter((part) => part !== '').join('\n\n');
+  if (persona) card.persona = persona;
+  const name = trimmedPBLText(instructor.name);
+  if (name) card.name = name;
+  if (ruleLanguage === 'zh') {
+    card.relationship = learnerName
+      ? `你是这门课的教师，${learnerName}是你的学生，全程由你带着把课程做完。`
+      : '你是这门课的教师，对方是你的学生，全程由你带着把课程做完。';
+  } else {
+    card.relationship = learnerName
+      ? `You are the course's teacher and ${learnerName} is your student, walking the course to the finish with you.`
+      : "You are the course's teacher and the other person is your student, walking the course to the finish with you.";
+  }
+  if (learnerName) card.other_name = learnerName;
+  const situation = trimmedPBLText(input.situation);
+  if (situation) card.situation = situation;
+  if (boundariesParts.length > 0) card.boundaries = boundariesParts.join('\n');
+  const openingLine = trimmedPBLText(instructor.openingLine);
   if (openingLine) card.openingLine = openingLine;
   return card;
 }
