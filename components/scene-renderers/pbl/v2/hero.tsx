@@ -16,6 +16,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Settings2 } from 'lucide-react';
 import type { PBLProjectV2 } from '@/lib/pbl/v2/types';
 import { useStageStore } from '@/lib/store/stage';
 import { buildQuizSnapshot } from '@/lib/pbl/v2/operations/runtime/quiz-snapshot';
@@ -28,6 +29,7 @@ import {
 } from '@/lib/pbl/v2/operations/runtime/workspace-launch';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { ProjectHero } from '../project-hero';
+import { ScenarioSettingsDialog } from './scenario-settings/scenario-settings-dialog';
 
 interface Props {
   readonly sceneId: string;
@@ -48,7 +50,7 @@ export function PBLV2Hero({
   onLaunchReady,
   instructorStreaming = false,
 }: Props) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
 
   // Sync `project.language` (BCP-47 fallback locale) with the user's
   // UI locale from the top-right language switcher. This ONLY updates
@@ -79,6 +81,8 @@ export function PBLV2Hero({
   );
 
   const [launching, setLaunching] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsHostRef = useRef<HTMLDivElement>(null);
   const launchEpochRef = useRef(0);
   const currentSceneIdRef = useRef(sceneId);
   const currentProjectRef = useRef(project);
@@ -137,30 +141,55 @@ export function PBLV2Hero({
   const started = hasStartedProject(project);
 
   return (
-    <ProjectHero
-      details={{
-        title: project.title,
-        description: project.description,
-        gains: project.gains,
-        learningObjective: project.learningObjective,
-        instructorName: instructorRole?.name ?? 'Instructor',
-        milestoneCount: project.milestones.length,
-        taskCount: microtaskCount,
-        ...(project.scenario?.characters?.[0]
-          ? {
-              scenario: {
-                characterName: project.scenario.characters[0].name,
-                roleplayCount: roleplayActCount,
-              },
-            }
-          : {}),
-      }}
-      started={started}
-      launching={launching}
-      instructorStreaming={instructorStreaming}
-      onStart={() => void handleStart()}
-      onContinue={handleContinue}
-      onReset={handleReset}
-    />
+    <div ref={settingsHostRef} className="relative h-full w-full">
+      <ProjectHero
+        details={{
+          title: project.title,
+          description: project.description,
+          gains: project.gains,
+          learningObjective: project.learningObjective,
+          instructorName: instructorRole?.name ?? 'Instructor',
+          milestoneCount: project.milestones.length,
+          taskCount: microtaskCount,
+          ...(project.scenario?.characters?.[0]
+            ? {
+                scenario: {
+                  characterName: project.scenario.characters[0].name,
+                  roleplayCount: roleplayActCount,
+                },
+              }
+            : {}),
+        }}
+        started={started}
+        launching={launching}
+        instructorStreaming={instructorStreaming}
+        onStart={() => void handleStart()}
+        onContinue={handleContinue}
+        onReset={handleReset}
+      />
+
+      {/* SCENARIO ONLY: the settings dialog's entry. ProjectHero has no action
+          slot to hang it on, so it rides the top-right corner of the hero box;
+          the meta/action rows live inside the centered card below it. */}
+      {project.scenario && (
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          aria-label={t('pbl.v2.settings.openSettings')}
+          title={t('pbl.v2.settings.openSettings')}
+          className="absolute right-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-xl border border-border/70 bg-background/60 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+          <Settings2 className="h-4 w-4" />
+        </button>
+      )}
+
+      <ScenarioSettingsDialog
+        open={settingsOpen}
+        project={project}
+        onProjectChange={onProjectChange}
+        onClose={() => setSettingsOpen(false)}
+        portalContainer={settingsHostRef.current}
+      />
+    </div>
   );
 }

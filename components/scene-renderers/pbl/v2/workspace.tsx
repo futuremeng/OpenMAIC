@@ -13,7 +13,7 @@
 
 import type { PBLMilestone, PBLProjectV2 } from '@/lib/pbl/v2/types';
 import Image from 'next/image';
-import { Maximize2, Workflow } from 'lucide-react';
+import { Maximize2, Settings2, Workflow } from 'lucide-react';
 import {
   useCallback,
   useMemo,
@@ -27,6 +27,7 @@ import { PBLV2AgentTabs } from './agent-tabs';
 import { PBLV2SubmissionPanel, type SubmissionEvaluationStatus } from './submission';
 import { PBLV2RightPanelTabs } from './right-panel-tabs';
 import { shouldShowScenarioBriefing } from './scenario-briefing-gate';
+import { ScenarioSettingsDialog } from './scenario-settings/scenario-settings-dialog';
 import { cn } from '@/lib/utils/cn';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import type { CSSProperties } from 'react';
@@ -119,6 +120,7 @@ export function PBLV2Workspace({
     useState<SubmissionEvaluationStatus | null>(null);
   const [sceneBusy, setSceneBusy] = useState(false);
   const [taskBusy, setTaskBusy] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [workspaceStream, setWorkspaceStream] = useState<StreamDisplayState | null>(null);
   const activeMilestoneIndex = useMemo(() => workspaceActiveMilestoneIndex(project), [project]);
 
@@ -356,6 +358,17 @@ export function PBLV2Workspace({
         panelWidths={panelWidths}
         onReturnToHero={onReturnToHero}
         onExpand={onExpand}
+        onOpenSettings={project.scenario ? () => setSettingsOpen(true) : undefined}
+      />
+      {/* SCENARIO ONLY: settings dialog. Portals into the workspace root (not
+          <body>) so it stays painted during native fullscreen and above the
+          expanded frame's z-[120]; renders nothing when scenario is absent. */}
+      <ScenarioSettingsDialog
+        open={settingsOpen}
+        project={project}
+        onProjectChange={onProjectChange}
+        onClose={() => setSettingsOpen(false)}
+        portalContainer={rootRef.current}
       />
       <Panel slot="sidebar">
         {/* Scene controls ("finish this act" / enter / continue) are disabled
@@ -423,12 +436,14 @@ function WorkspaceTopBar({
   panelWidths,
   onReturnToHero,
   onExpand,
+  onOpenSettings,
 }: {
   readonly project: PBLProjectV2;
   readonly activeMilestoneIndex: number;
   readonly panelWidths: typeof DEFAULT_PANEL_WIDTHS;
   readonly onReturnToHero: () => void;
   readonly onExpand?: () => void;
+  readonly onOpenSettings?: () => void;
 }) {
   const { t } = useI18n();
   return (
@@ -523,6 +538,21 @@ function WorkspaceTopBar({
           title={t('pbl.v2.workspace.enterFullscreen')}
         >
           <Maximize2 className="h-4 w-4" />
+        </button>
+      )}
+
+      {onOpenSettings && (
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className={cn(
+            'absolute top-1/2 z-50 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md border border-cyan-100/[0.18] bg-white/[0.06] text-indigo-100/85 shadow-sm backdrop-blur transition-colors hover:bg-white/[0.12]',
+            onExpand ? 'right-14' : 'right-3',
+          )}
+          aria-label={t('pbl.v2.settings.openSettings')}
+          title={t('pbl.v2.settings.openSettings')}
+        >
+          <Settings2 className="h-4 w-4" />
         </button>
       )}
     </header>
