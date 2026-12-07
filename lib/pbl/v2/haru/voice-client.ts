@@ -52,13 +52,19 @@ export const HARU_FRAME_SAMPLES = 960;
  *  the callback-based desktop playout, buffer scheduling needs no
  *  underrun-hold: a late packet simply starts when it lands. */
 const PLAYOUT_BUFFER_SECONDS = 0.8;
-/** Caption-segment boundary: Haru's text deltas are per-frame and, in
- *  practice, carry little or no punctuation — so a segment ends on a
- *  speaking pause: a text gap of this size means the character stopped
- *  and what is on screen is done. Sentence-ending punctuation closes a
- *  segment immediately when the transcript does carry one. */
-const SEGMENT_GAP_MS = 1500;
-const SENTENCE_END_RE = /[。！？!?…][」』」”’)?！。]*$/;
+/** Turn boundary: one uninterrupted utterance from the character lands as
+ *  ONE message. Haru's text deltas are per-frame and, in practice, carry
+ *  little or no punctuation, so sentence structure never splits a message —
+ *  only an interruption does: a text gap of this size means 许洁 stopped
+ *  (苏晚清 picked up the floor, or the room took over) and what is on
+ *  screen is one finished utterance. A pause under this size is a breath
+ *  inside the same speech and stays in the same message. */
+const TURN_GAP_MS = 3000;
+/** While 许洁 is silent the model keeps emitting listening frames; audio
+ *  packets this far past the last text delta belong to the silence, not to
+ *  her utterance, and stay out of its replay buffer (live playback is
+ *  unaffected — it already happened). */
+const AUDIO_GATE_MS = 1500;
 /** After `stop()`, keep the connection alive this long past the last
  *  transcript delta so the model can finish its sentence. */
 const DRAIN_QUIET_SECONDS = 6;
@@ -130,7 +136,10 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
    *  said — a replay re-voices that whole segment. */
   let pendingUtteranceAudio: Uint8Array[] = [];
   let pendingUtteranceText = '';
-  let lastUtteranceTextAt = 0;
+  // -1 = this turn has not spoken yet (its leading audio may buffer); any
+  // other value is a performance.now() timestamp. 0 would collide with a
+  // clock that genuinely reads 0.
+  let lastUtteranceTextAt = -1;
 
   function closeUtterance() {
     if (!pendingUtteranceText) {
@@ -147,7 +156,7 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
     options.onUtterance?.({ text: pendingUtteranceText, audio });
     pendingUtteranceAudio = [];
     pendingUtteranceText = '';
-    lastUtteranceTextAt = 0;
+    lastUtteranceTextAt = -1;
   }
 
   /** Mic frames buffered until the handshake arrives — the server sends it
@@ -364,7 +373,16 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
         break;
       case HARU_WS_KIND_AUDIO:
         feedAudio(payload);
-        pendingUtteranceAudio.push(payload.slice());
+        // Only buffer audio while her utterance is actually being spoken:
+        // listening frames after the speech stops must not lengthen the
+        // replay of what she said. The gate opens for a turn that has not
+        // spoken yet — a frame's audio rides ahead of its first text delta.
+        if (
+          lastUtteranceTextAt < 0 ||
+          performance.now() - lastUtteranceTextAt < AUDIO_GATE_MS
+        ) {
+          pendingUtteranceAudio.push(payload.slice());
+        }
         break;
       case HARU_WS_KIND_TEXT: {
         const text = new TextDecoder().decode(payload).trim();
@@ -373,14 +391,14 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
         } else if (text) {
           lastTranscriptAt = performance.now();
           options.onTranscript?.(text);
-          // A speaking pause closes the segment on screen before this
-          // delta starts a new one; so does sentence-ending punctuation
-          // when the transcript carries it.
+          // An interruption — a text gap past the turn boundary — closes
+          // the utterance on screen before this delta starts a new one.
+          // Punctuation never splits: one uninterrupted speech stays one
+          // message however many sentences it contains.
           const now = lastTranscriptAt;
-          if (pendingUtteranceText && now - lastUtteranceTextAt >= SEGMENT_GAP_MS) closeUtterance();
+          if (pendingUtteranceText && now - lastUtteranceTextAt >= TURN_GAP_MS) closeUtterance();
           pendingUtteranceText += text;
           lastUtteranceTextAt = now;
-          if (SENTENCE_END_RE.test(pendingUtteranceText.trimEnd())) closeUtterance();
         }
         break;
       }

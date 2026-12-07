@@ -195,66 +195,79 @@ async function startedClient(options: Parameters<typeof createHaruVoiceClient>[0
 }
 
 describe('Haru voice client utterance pairing', () => {
-  it('joins per-frame text deltas into caption segments, closing on sentence end', async () => {
+  it('keeps one uninterrupted speech as ONE message however many sentences it has', async () => {
     const packetA = Uint8Array.from([10, 20, 30]);
     const packetB = Uint8Array.from([40, 50]);
     const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
 
-    // Haru's text is a per-frame delta stream; a segment closes only when
-    // the joined text ends on sentence-ending punctuation.
+    // 许洁 speaks straight through: sentence punctuation does NOT split —
+    // one uninterrupted utterance lands as one message.
     socket.emit(HARU_WS_KIND_AUDIO, oggPayload([packetA]));
     socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('先说说'));
-    expect(utterances).toHaveLength(0);
     socket.emit(HARU_WS_KIND_AUDIO, oggPayload([packetB]));
-    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('市场——')); 
-    expect(utterances).toHaveLength(0);
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('市场。'));
     socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('这本书好在哪?'));
+    expect(utterances).toHaveLength(0);
 
+    // 苏晚清 takes the floor: the next delta arrives past the turn gap and
+    // the whole speech leaves as one message with both packets buffered.
+    vi.useFakeTimers();
+    vi.advanceTimersByTime(5000);
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('好,我接着说'));
     expect(utterances).toHaveLength(1);
-    expect(utterances[0]!.text).toBe('先说说市场——这本书好在哪?');
-    // The buffered audio is the verbatim wire bytes: replayable as-is.
-    // Two muxer runs were concatenated, so both header pairs ride along.
+    expect(utterances[0]!.text).toBe('先说说市场。这本书好在哪?');
     const demuxed = new (await import('@/lib/pbl/v2/haru/ogg')).HaruOggDemuxer();
     const recovered = demuxed.feed(utterances[0]!.audio);
     expect(recovered).toContainEqual(packetA);
     expect(recovered).toContainEqual(packetB);
-
-    // A following sentence closes its own segment; no audio arrived for it.
-    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('别急。'));
-    expect(utterances).toHaveLength(2);
-    expect(utterances[1]!.text).toBe('别急。');
-    expect(utterances[1]!.audio.byteLength).toBe(0);
+    vi.useRealTimers();
   });
 
-  it('splits on a speaking pause when the transcript carries no punctuation', async () => {
+  it('a breath inside the speech stays in the same message; only a 3 s gap splits', async () => {
     vi.useFakeTimers();
     const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
 
-    // 许洁's transcript runs without sentence punctuation in practice, so
-    // a 1.5 s text gap is the boundary that matters.
     socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('喂'));
-    vi.advanceTimersByTime(400);
+    vi.advanceTimersByTime(2000); // a long breath, still the same speech
     socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('听得到吗'));
-    expect(utterances).toHaveLength(0); // still one breath
+    expect(utterances).toHaveLength(0);
 
-    vi.advanceTimersByTime(1600); // a real pause: she stopped
+    vi.advanceTimersByTime(3000); // past the turn gap: 苏晚清 interjected
     socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('好'));
     expect(utterances).toHaveLength(1);
     expect(utterances[0]!.text).toBe('喂听得到吗');
 
-    vi.advanceTimersByTime(300);
-    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('我说'));
-    expect(utterances).toHaveLength(1); // same breath, joined, no closer yet
-    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('。'));
-    expect(utterances).toHaveLength(2); // the joined sentence closes on its punctuation
-    expect(utterances[1]!.text).toBe('好我说。');
     socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode(' ')); // blank delta: skipped
-    expect(utterances).toHaveLength(2);
-
+    expect(utterances).toHaveLength(1);
     vi.useRealTimers();
   });
 
-  it('flushes a sentence still in flight when the session closes', async () => {
+  it('keeps listening frames out of the replay buffer', async () => {
+    vi.useFakeTimers();
+    const speechPacket = Uint8Array.from([11, 12]);
+    const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
+
+    // Her speech: audio ahead of its first delta still buffers (the frame's
+    // audio rides ahead of its text).
+    socket.emit(HARU_WS_KIND_AUDIO, oggPayload([speechPacket]));
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('收不收?'));
+
+    // 苏晚清 answers for a while: 许洁's listening frames must not join.
+    vi.advanceTimersByTime(2000);
+    socket.emit(HARU_WS_KIND_AUDIO, oggPayload([Uint8Array.from([99, 99])]));
+
+    vi.advanceTimersByTime(3000);
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('我说。'));
+    expect(utterances).toHaveLength(1);
+    const recovered = new (await import('@/lib/pbl/v2/haru/ogg')).HaruOggDemuxer().feed(
+      utterances[0]!.audio,
+    );
+    expect(recovered).toContainEqual(speechPacket);
+    expect(recovered).not.toContainEqual(Uint8Array.from([99, 99]));
+    vi.useRealTimers();
+  });
+
+  it('flushes an utterance still in flight when the session closes', async () => {
     const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
     socket.emit(HARU_WS_KIND_AUDIO, oggPayload([Uint8Array.from([9, 9])]));
     socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('我再想想——'));
