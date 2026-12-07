@@ -13,10 +13,7 @@
  * would cost a hop per 133 ms frame) and the server's built-in voice list.
  */
 import { apiSuccess } from '@/lib/server/api-response';
-import {
-  fetchHaruConfig,
-  resolveHaruServerUrl,
-} from '@/lib/pbl/v2/haru/server';
+import { fetchHaruConfig, resolveHaruServerUrl } from '@/lib/pbl/v2/haru/server';
 
 export async function GET() {
   let serverUrl: string | undefined;

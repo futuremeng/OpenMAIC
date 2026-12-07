@@ -157,7 +157,10 @@ export class HaruOggMuxer {
   readonly serial: number;
   private readonly granulesPerPacket: number;
 
-  constructor(serial = Math.floor(Math.random() * 0x7fffffff), granulesPerPacket = GRANULES_PER_133MS) {
+  constructor(
+    serial = Math.floor(Math.random() * 0x7fffffff),
+    granulesPerPacket = GRANULES_PER_133MS,
+  ) {
     this.serial = serial;
     this.granulesPerPacket = granulesPerPacket;
   }
@@ -201,7 +204,14 @@ export class HaruOggMuxer {
       return [headerPage, packetPage];
     }
     const lacing = segmentTable(opusPacket.length);
-    return [oggPage([opusPacket], lacing, { granule, serial: this.serial, sequence: this.sequence++, headerType: 0 })];
+    return [
+      oggPage([opusPacket], lacing, {
+        granule,
+        serial: this.serial,
+        sequence: this.sequence++,
+        headerType: 0,
+      }),
+    ];
   }
 }
 
@@ -264,7 +274,12 @@ export class HaruOggDemuxer {
 
 function findMagic(buffer: Uint8Array): number {
   for (let i = 0; i + 4 <= buffer.length; i++) {
-    if (buffer[i] === 0x4f && buffer[i + 1] === 0x67 && buffer[i + 2] === 0x67 && buffer[i + 3] === 0x53) {
+    if (
+      buffer[i] === 0x4f &&
+      buffer[i + 1] === 0x67 &&
+      buffer[i + 2] === 0x67 &&
+      buffer[i + 3] === 0x53
+    ) {
       return i;
     }
   }

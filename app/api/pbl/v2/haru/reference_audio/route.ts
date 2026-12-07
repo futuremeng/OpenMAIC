@@ -11,7 +11,11 @@ import type { NextRequest } from 'next/server';
 
 import { createLogger } from '@/lib/logger';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
-import { HaruServerError, resolveHaruServerUrl, uploadHaruReferenceAudio } from '@/lib/pbl/v2/haru/server';
+import {
+  HaruServerError,
+  resolveHaruServerUrl,
+  uploadHaruReferenceAudio,
+} from '@/lib/pbl/v2/haru/server';
 
 const log = createLogger('PBL v2 Haru Reference Audio API');
 
@@ -27,7 +31,11 @@ export async function POST(req: NextRequest) {
     return apiError('INVALID_URL', 500, err instanceof Error ? err.message : String(err));
   }
   if (serverUrl === '') {
-    return apiError('HARU_NOT_CONFIGURED', 503, '`HARU_SERVER_URL` is not set; the Haru voice mode is not deployed.');
+    return apiError(
+      'HARU_NOT_CONFIGURED',
+      503,
+      '`HARU_SERVER_URL` is not set; the Haru voice mode is not deployed.',
+    );
   }
 
   const body = new Uint8Array(await req.arrayBuffer());
@@ -35,7 +43,11 @@ export async function POST(req: NextRequest) {
     return apiError('MISSING_REQUIRED_FIELD', 400, 'The reference-audio upload body is empty.');
   }
   if (body.byteLength > MAX_BODY_BYTES) {
-    return apiError('INVALID_REQUEST', 413, `The reference-audio upload exceeds ${MAX_BODY_BYTES} bytes.`);
+    return apiError(
+      'INVALID_REQUEST',
+      413,
+      `The reference-audio upload exceeds ${MAX_BODY_BYTES} bytes.`,
+    );
   }
 
   const contentType = req.headers.get('content-type') || 'audio/wav';

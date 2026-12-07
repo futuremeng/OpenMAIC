@@ -43,7 +43,11 @@ function haruConfigBody(overrides: Record<string, unknown> = {}) {
     ],
     default_language: 'en',
     card_templates: {
-      zh: { lead: '你扮演一位角色。', headers: { persona: '## 人设', name: '## 姓名' }, gender: { female: '女' } },
+      zh: {
+        lead: '你扮演一位角色。',
+        headers: { persona: '## 人设', name: '## 姓名' },
+        gender: { female: '女' },
+      },
     },
     system_prompt_max_chars: 4000,
     webrtc: false,
@@ -80,7 +84,9 @@ describe('resolveHaruServerUrl', () => {
 
   it('normalizes a bare origin and keeps a reverse-proxy path prefix', () => {
     expect(resolveHaruServerUrl('http://192.168.1.100:8998/')).toBe('http://192.168.1.100:8998');
-    expect(resolveHaruServerUrl('https://voice.example.com/haru///')).toBe('https://voice.example.com/haru');
+    expect(resolveHaruServerUrl('https://voice.example.com/haru///')).toBe(
+      'https://voice.example.com/haru',
+    );
   });
 
   it('rejects malformed, non-http, and credentialed values loudly', () => {
@@ -101,7 +107,9 @@ describe('pickHaruDefaultReferenceId', () => {
     expect(pickHaruDefaultReferenceId(config, 'zh-CN')).toBe('default_zh');
     expect(pickHaruDefaultReferenceId(config, 'fr')).toBe('default');
     expect(pickHaruDefaultReferenceId(config, undefined)).toBe('default');
-    expect(pickHaruDefaultReferenceId({ defaultLanguage: '', defaultReferences: {} }, 'zh')).toBe('default');
+    expect(pickHaruDefaultReferenceId({ defaultLanguage: '', defaultReferences: {} }, 'zh')).toBe(
+      'default',
+    );
   });
 });
 
@@ -163,7 +171,7 @@ describe('uploadHaruReferenceAudio', () => {
     expect((init as RequestInit).method).toBe('POST');
   });
 
-  it('maps Haru\'s too-short rejection to HaruServerError with its code', async () => {
+  it("maps Haru's too-short rejection to HaruServerError with its code", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ code: 'audio_too_short', error: 'only 1.2 s of speech', seconds: 1.2 }, 400),
     );
@@ -245,7 +253,9 @@ describe('createHaruVoiceSession', () => {
         language: 'zh',
       }),
     ).rejects.toBeInstanceOf(HaruPromptTooLongError);
-    const sessionCalls = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/session'));
+    const sessionCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).endsWith('/api/session'),
+    );
     expect(sessionCalls).toHaveLength(0);
   });
 
@@ -253,7 +263,10 @@ describe('createHaruVoiceSession', () => {
     fetchMock.mockImplementation(async (url: string) => {
       if (url.endsWith('/api/ready')) return jsonResponse({ ready: true });
       if (url.endsWith('/api/config')) return jsonResponse(haruConfigBody());
-      return jsonResponse({ code: 'reference_not_found', error: 'The reference audio was not found' }, 404);
+      return jsonResponse(
+        { code: 'reference_not_found', error: 'The reference audio was not found' },
+        404,
+      );
     });
     const err = await createHaruVoiceSession(HARU_ORIGIN, {
       character: character(),
@@ -296,7 +309,10 @@ describe('POST /api/pbl/v2/haru/session route', () => {
       if (url.endsWith('/api/config')) return jsonResponse(haruConfigBody());
       throw new Error(`unexpected fetch: ${url}`);
     });
-    const response = await postSession({ character: character({ persona: '细'.repeat(4100) }), language: 'zh' });
+    const response = await postSession({
+      character: character({ persona: '细'.repeat(4100) }),
+      language: 'zh',
+    });
     expect(response.status).toBe(422);
     const body = await response.json();
     expect(body).toMatchObject({ errorCode: 'HARU_PROMPT_TOO_LONG' });
@@ -344,9 +360,7 @@ describe('GET /api/pbl/v2/haru/status route', () => {
   it('exposes readiness and the duplex origin when reachable', async () => {
     process.env.HARU_SERVER_URL = HARU_ORIGIN;
     fetchMock.mockImplementation(async (url: string) =>
-      url.endsWith('/api/ready')
-        ? jsonResponse({ ready: true })
-        : jsonResponse(haruConfigBody()),
+      url.endsWith('/api/ready') ? jsonResponse({ ready: true }) : jsonResponse(haruConfigBody()),
     );
     const response = await getStatus();
     await expect(response.json()).resolves.toMatchObject({

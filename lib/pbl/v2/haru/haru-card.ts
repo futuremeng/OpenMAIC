@@ -263,7 +263,8 @@ export interface HaruTeacherCompileInput {
  *  craft. */
 export function compileHaruTeacherCard(input: HaruTeacherCompileInput): HaruCard {
   const instructor = input.instructor;
-  const personaSource = trimmedPBLText(instructor.systemPrompt) || trimmedPBLText(instructor.description);
+  const personaSource =
+    trimmedPBLText(instructor.systemPrompt) || trimmedPBLText(instructor.description);
   const ruleLanguage = resolveRuleLanguage(input.language, personaSource);
 
   const personaParts = [personaSource, HARU_TEACHING_PERSONA_RULES[ruleLanguage]];

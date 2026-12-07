@@ -997,7 +997,6 @@ function MessageBubble({
   readonly typewriter?: boolean;
   readonly onTypewriterComplete?: (messageId: string) => void;
 }) {
-  const { t } = useI18n();
   // SCENARIO ONLY — neutral system narration (旁白): centred, italic, no
   // avatar/name, so it reads as the scene speaking, not a person.
   if (message.roleType === 'system') {

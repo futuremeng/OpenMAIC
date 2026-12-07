@@ -38,11 +38,7 @@ const utteranceAudio = new Map<string, { audio: Uint8Array; durationMs: number }
 
 /** Shelf one utterance's wire bytes for replay. The page holds them; a
  *  reload drops the shelf but keeps the message. */
-export function rememberUtteranceAudio(
-  id: string,
-  audio: Uint8Array,
-  durationMs: number,
-): void {
+export function rememberUtteranceAudio(id: string, audio: Uint8Array, durationMs: number): void {
   if (audio.byteLength > 0) utteranceAudio.set(id, { audio, durationMs });
 }
 
@@ -70,8 +66,12 @@ let replayContext: AudioContext | null = null;
  *  audio. Match on the packet's magic prefix, the way RFC 7845 readers do. */
 function isOpusHeaderPacket(packet: Uint8Array): boolean {
   const head =
-    packet.length >= 8 && packet[0] === 0x4f && packet[1] === 0x70 && packet[2] === 0x75 && packet[3] === 0x73;
-  return head && (packet[4] === 0x48 /* H */ || packet[4] === 0x54 /* T */);
+    packet.length >= 8 &&
+    packet[0] === 0x4f &&
+    packet[1] === 0x70 &&
+    packet[2] === 0x75 &&
+    packet[3] === 0x73;
+  return head && (packet[4] === 0x48 /* H */ || packet[4] === 0x54) /* T */;
 }
 
 /** Replay a shelved utterance on its own: a fresh context, demuxer and
@@ -94,9 +94,14 @@ export function playUtterance(id: string): void {
     decoder.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
     for (const packet of demuxer.feed(audio)) {
       if (isOpusHeaderPacket(packet)) continue;
-      decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: performance.now(), data: packet }));
+      decoder.decode(
+        new EncodedAudioChunk({ type: 'key', timestamp: performance.now(), data: packet }),
+      );
     }
-    decoder.flush().then(() => decoder.close()).catch(() => decoder.close());
+    decoder
+      .flush()
+      .then(() => decoder.close())
+      .catch(() => decoder.close());
   } catch {
     /* a replay that cannot start simply does not sound */
   }
@@ -113,7 +118,12 @@ function playDecodedChunk(context: AudioContext, audio: AudioData): void {
       audio.copyTo(channel, { planeIndex: 0, format: 'f32-planar' });
     } else {
       const interleaved = new Float32Array(frames);
-      audio.copyTo(interleaved, { format: 'f32', planeIndex: 0, frameCount: frames, frameOffset: 0 });
+      audio.copyTo(interleaved, {
+        format: 'f32',
+        planeIndex: 0,
+        frameCount: frames,
+        frameOffset: 0,
+      });
       channel.set(interleaved);
     }
     const source = context.createBufferSource();

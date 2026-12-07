@@ -79,7 +79,8 @@ describe('page structure', () => {
       expect(oggCrc(zeroed(page))).toBe(stored);
     }
     const granule = (page: Uint8Array) =>
-      new DataView(page.buffer).getUint32(6, true) + new DataView(page.buffer).getUint32(10, true) * 0x100000000;
+      new DataView(page.buffer).getUint32(6, true) +
+      new DataView(page.buffer).getUint32(10, true) * 0x100000000;
     // Header page rides the first audio packet: one 133 ms packet elapsed.
     expect(granule(first)).toBe(6400);
     expect(granule(second)).toBe(12800);

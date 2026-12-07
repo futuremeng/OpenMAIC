@@ -58,7 +58,9 @@ describe('appendVoiceUtterances', () => {
     // mutated (append is pure).
     const instructor = next.threads.find((t) => t.agentId === 'role_instructor');
     expect(instructor!.messages).toHaveLength(0);
-    expect(project.threads.find((t) => t.agentId === PBL_SIMULATOR_AGENT_ID)!.messages).toHaveLength(0);
+    expect(
+      project.threads.find((t) => t.agentId === PBL_SIMULATOR_AGENT_ID)!.messages,
+    ).toHaveLength(0);
   });
 
   it('no-ops without a scenario character or without the simulator thread', () => {

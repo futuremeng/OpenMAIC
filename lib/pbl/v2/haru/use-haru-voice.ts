@@ -64,7 +64,10 @@ function currentBeatObjective(project: PBLProjectV2): string | undefined {
   const active = project.milestones.find((m) => m.status === 'active');
   if (!active) return undefined;
   return active.microtasks?.find(
-    (t) => t.status !== 'completed' && t.status !== 'skipped' && trimmedPBLText(t.characterObjective) !== '',
+    (t) =>
+      t.status !== 'completed' &&
+      t.status !== 'skipped' &&
+      trimmedPBLText(t.characterObjective) !== '',
   )?.characterObjective;
 }
 
@@ -167,10 +170,7 @@ export function useHaruVoice(): HaruVoiceSession {
         // The chat timeline shelves audio by this id; the hook only holds
         // the captured record the scenario stage folds into the thread.
         if (mountedRef.current) {
-          setUtterances((prev) => [
-            ...prev,
-            { id: capturedUtteranceId(), ...utterance },
-          ]);
+          setUtterances((prev) => [...prev, { id: capturedUtteranceId(), ...utterance }]);
         }
       },
       onError: (message) => {

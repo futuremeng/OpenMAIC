@@ -40,7 +40,11 @@ export async function POST(req: NextRequest) {
     return apiError('INVALID_URL', 500, err instanceof Error ? err.message : String(err));
   }
   if (serverUrl === '') {
-    return apiError('HARU_NOT_CONFIGURED', 503, '`HARU_SERVER_URL` is not set; the Haru voice mode is not deployed.');
+    return apiError(
+      'HARU_NOT_CONFIGURED',
+      503,
+      '`HARU_SERVER_URL` is not set; the Haru voice mode is not deployed.',
+    );
   }
 
   let body: HaruVoiceSessionInput;
@@ -80,7 +84,12 @@ export async function POST(req: NextRequest) {
       return apiError('HARU_PROMPT_TOO_LONG', 422, err.message, `${err.length}/${err.maxChars}`);
     }
     if (err instanceof HaruServerError) {
-      return apiError('UPSTREAM_ERROR', err.httpStatus >= 500 ? 502 : err.httpStatus, err.message, err.haruCode);
+      return apiError(
+        'UPSTREAM_ERROR',
+        err.httpStatus >= 500 ? 502 : err.httpStatus,
+        err.message,
+        err.haruCode,
+      );
     }
     log.error('Haru voice session start failed:', err);
     return apiError('UPSTREAM_ERROR', 502, err instanceof Error ? err.message : String(err));

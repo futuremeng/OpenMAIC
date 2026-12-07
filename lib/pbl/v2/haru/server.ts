@@ -151,7 +151,9 @@ async function haruErrorFrom(response: Response): Promise<HaruServerError> {
 }
 
 function asObjectArray(value: unknown): Record<string, unknown>[] {
-  return Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => isRecord(item)) : [];
+  return Array.isArray(value)
+    ? value.filter((item): item is Record<string, unknown> => isRecord(item))
+    : [];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -159,7 +161,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function asTemplate(value: unknown): HaruCardTemplate | undefined {
-  if (!isRecord(value) || typeof value.lead !== 'string' || !isRecord(value.headers)) return undefined;
+  if (!isRecord(value) || typeof value.lead !== 'string' || !isRecord(value.headers))
+    return undefined;
   const headers: Record<string, string> = {};
   for (const [key, header] of Object.entries(value.headers)) {
     if (typeof header === 'string') headers[key] = header;
@@ -170,7 +173,10 @@ function asTemplate(value: unknown): HaruCardTemplate | undefined {
     for (const [k, v] of Object.entries(raw)) if (typeof v === 'string') out[k] = v;
     return Object.keys(out).length > 0 ? out : undefined;
   };
-  const template: HaruCardTemplate = { lead: value.lead, headers: headers as HaruCardTemplate['headers'] };
+  const template: HaruCardTemplate = {
+    lead: value.lead,
+    headers: headers as HaruCardTemplate['headers'],
+  };
   const gender = asEnum(value.gender);
   const backchannel = asEnum(value.backchannel);
   if (gender) template.gender = gender;
@@ -210,7 +216,10 @@ export async function fetchHaruConfig(serverUrl: string): Promise<HaruServerConf
   }
   const languages = asObjectArray(body.languages)
     .filter((entry): entry is { code: string; label: string } => typeof entry.code === 'string')
-    .map((entry) => ({ code: entry.code, label: typeof entry.label === 'string' ? entry.label : entry.code }));
+    .map((entry) => ({
+      code: entry.code,
+      label: typeof entry.label === 'string' ? entry.label : entry.code,
+    }));
   return {
     serverUrl,
     ready: readyRes?.ok === true,
@@ -256,7 +265,10 @@ export async function uploadHaruReferenceAudio(
 
 /** Create a Haru session and return its id. Mirrors `haru-card.ts`'s
  *  `HaruSessionPayload`: `{ system_prompt, reference_audio_id?, guidance_scale }`. */
-export async function createHaruSession(serverUrl: string, payload: HaruSessionPayload): Promise<string> {
+export async function createHaruSession(
+  serverUrl: string,
+  payload: HaruSessionPayload,
+): Promise<string> {
   const response = await haruFetch(serverUrl, '/api/session', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

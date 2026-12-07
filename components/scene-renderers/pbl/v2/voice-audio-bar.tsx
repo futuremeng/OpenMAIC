@@ -121,9 +121,7 @@ export function VoiceAudioBar({
           />
         ))}
       </span>
-      <span className="text-[10px] tabular-nums opacity-70">
-        {formatDuration(durationMs)}
-      </span>
+      <span className="text-[10px] tabular-nums opacity-70">{formatDuration(durationMs)}</span>
     </button>
   );
 }

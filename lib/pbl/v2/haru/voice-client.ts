@@ -230,7 +230,11 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
           // 同一份线上字节存下来就是学员侧重播素材——苏晚清开口过且
           // 静默未超尾巴时长才缓存:许洁 40 分钟独白的麦克风回声不会
           // 混进她的答辩录音。
-          if (learnerEverSpoke && learnerQuietMs < LEARNER_AUDIO_TAIL_MS && learnerAudioBytes < LEARNER_AUDIO_CAP_BYTES) {
+          if (
+            learnerEverSpoke &&
+            learnerQuietMs < LEARNER_AUDIO_TAIL_MS &&
+            learnerAudioBytes < LEARNER_AUDIO_CAP_BYTES
+          ) {
             pendingLearnerAudio.push(page.slice());
             learnerAudioBytes += page.byteLength;
           }
@@ -355,7 +359,12 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
       // Interleaved copy: lib.dom requires the options form, and a mono
       // interleaved 'f32' copy is the layout `channel` expects.
       const interleaved = new Float32Array(frames);
-      audio.copyTo(interleaved, { format: 'f32', planeIndex: 0, frameCount: frames, frameOffset: 0 });
+      audio.copyTo(interleaved, {
+        format: 'f32',
+        planeIndex: 0,
+        frameCount: frames,
+        frameOffset: 0,
+      });
       channel.set(interleaved);
     }
     if (!playStarted) {
@@ -371,49 +380,57 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
     audio.close();
   }
 
-/** The stream's first two packets are OpusHead / OpusTags: metadata, not
- *  audio. Match on the packet's magic prefix, the way RFC 7845 readers do. */
-function isOpusHeaderPacket(packet: Uint8Array): boolean {
-  const head = packet.length >= 8 && packet[0] === 0x4f && packet[1] === 0x70 && packet[2] === 0x75 && packet[3] === 0x73;
-  return head && (packet[4] === 0x48 /* H */ || packet[4] === 0x54 /* T */);
-}
-
-function feedAudio(payload: Uint8Array) {
-  ensureDecoder();
-  for (const packet of demuxer.feed(payload)) {
-    if (isOpusHeaderPacket(packet)) continue;
-    decoder!.decode(
-      new EncodedAudioChunk({ type: 'key', timestamp: performance.now(), data: packet }),
-    );
+  /** The stream's first two packets are OpusHead / OpusTags: metadata, not
+   *  audio. Match on the packet's magic prefix, the way RFC 7845 readers do. */
+  function isOpusHeaderPacket(packet: Uint8Array): boolean {
+    const head =
+      packet.length >= 8 &&
+      packet[0] === 0x4f &&
+      packet[1] === 0x70 &&
+      packet[2] === 0x75 &&
+      packet[3] === 0x73;
+    return head && (packet[4] === 0x48 /* H */ || packet[4] === 0x54) /* T */;
   }
-}
 
-/** Replay a buffered utterance: a fresh demuxer + decoder over the same wire
- *  bytes, scheduled on the live playback context behind whatever is still
- *  playing (`playDecoded` queues on `nextPlayTime`). The utterance's packets
- *  are the verbatim wire pages, so no re-muxing is needed — the header
- *  packets are simply skipped again. */
-function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
-  if (audio.byteLength === 0) return;
-  void context.resume();
-  const replayDemuxer = new HaruOggDemuxer();
-  const replayDecoder = new AudioDecoder({
-    output: (decoded) => playDecoded(decoded),
-    error: (error) => log.warn(`Opus replay decoder: ${error.message}`),
-  });
-  replayDecoder.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
-  try {
-    for (const packet of replayDemuxer.feed(audio)) {
+  function feedAudio(payload: Uint8Array) {
+    ensureDecoder();
+    for (const packet of demuxer.feed(payload)) {
       if (isOpusHeaderPacket(packet)) continue;
-      replayDecoder.decode(
+      decoder!.decode(
         new EncodedAudioChunk({ type: 'key', timestamp: performance.now(), data: packet }),
       );
     }
-    void replayDecoder.flush().then(() => replayDecoder.close()).catch(() => replayDecoder.close());
-  } catch {
-    replayDecoder.close();
   }
-}
+
+  /** Replay a buffered utterance: a fresh demuxer + decoder over the same wire
+   *  bytes, scheduled on the live playback context behind whatever is still
+   *  playing (`playDecoded` queues on `nextPlayTime`). The utterance's packets
+   *  are the verbatim wire pages, so no re-muxing is needed — the header
+   *  packets are simply skipped again. */
+  function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
+    if (audio.byteLength === 0) return;
+    void context.resume();
+    const replayDemuxer = new HaruOggDemuxer();
+    const replayDecoder = new AudioDecoder({
+      output: (decoded) => playDecoded(decoded),
+      error: (error) => log.warn(`Opus replay decoder: ${error.message}`),
+    });
+    replayDecoder.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
+    try {
+      for (const packet of replayDemuxer.feed(audio)) {
+        if (isOpusHeaderPacket(packet)) continue;
+        replayDecoder.decode(
+          new EncodedAudioChunk({ type: 'key', timestamp: performance.now(), data: packet }),
+        );
+      }
+      void replayDecoder
+        .flush()
+        .then(() => replayDecoder.close())
+        .catch(() => replayDecoder.close());
+    } catch {
+      replayDecoder.close();
+    }
+  }
 
   // -------------------------------------------------------------------------
   // Socket lifecycle
@@ -427,7 +444,8 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
 
   function handleSocketMessage(event: MessageEvent) {
     const data = event.data;
-    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data as ArrayBufferLike);
+    const bytes =
+      data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data as ArrayBufferLike);
     if (bytes.length === 0) return;
     const kind = bytes[0]!;
     const payload = bytes.subarray(1);
@@ -455,7 +473,8 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
         // replay of what she said. A fresh turn's leading audio buffers
         // only within LEADING_AUDIO_WINDOW_MS of the previous close (or
         // from session start when nothing ever closed).
-        const speaking = lastUtteranceTextAt >= 0 && now - lastUtteranceTextAt < FLOOR_TAKE_DELAY_MS;
+        const speaking =
+          lastUtteranceTextAt >= 0 && now - lastUtteranceTextAt < FLOOR_TAKE_DELAY_MS;
         const leadingOpen =
           lastUtteranceTextAt < 0 &&
           (utteranceClosedAt === null || now - utteranceClosedAt < LEADING_AUDIO_WINDOW_MS);
@@ -494,7 +513,9 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
       case HARU_WS_KIND_PING:
         break;
       default:
-        log.debug(`Unknown Haru message kind 0x${kind.toString(16)} (${bytesToBase64Preview(bytes)})`);
+        log.debug(
+          `Unknown Haru message kind 0x${kind.toString(16)} (${bytesToBase64Preview(bytes)})`,
+        );
     }
   }
 
@@ -555,7 +576,9 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
       learnerEverSpoke = false;
       learnerQuietMs = 0;
       // 上行一帧 HARU_FRAME_SAMPLES 样本 @ 24 kHz。
-      const durationMs = Math.round(frameCount * (HARU_FRAME_SAMPLES / HARU_CAPTURE_SAMPLE_RATE) * 1000);
+      const durationMs = Math.round(
+        frameCount * (HARU_FRAME_SAMPLES / HARU_CAPTURE_SAMPLE_RATE) * 1000,
+      );
       return { audio, durationMs };
     },
 
@@ -603,12 +626,14 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
             stream = await navigator.mediaDevices.getUserMedia({
               audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
             });
-            const context = warmContext ?? new AudioContext({ sampleRate: HARU_CAPTURE_SAMPLE_RATE });
+            const context =
+              warmContext ?? new AudioContext({ sampleRate: HARU_CAPTURE_SAMPLE_RATE });
             captureContext = context;
             void context.resume();
             source = context.createMediaStreamSource(stream);
             processor = context.createScriptProcessor(4096, 1, 1);
-            processor.onaudioprocess = (event) => pumpMicrophone(event.inputBuffer.getChannelData(0));
+            processor.onaudioprocess = (event) =>
+              pumpMicrophone(event.inputBuffer.getChannelData(0));
             source.connect(processor);
             processor.connect(context.destination);
           } catch (error) {

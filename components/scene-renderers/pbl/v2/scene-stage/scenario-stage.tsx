@@ -37,7 +37,6 @@ import { useHaruVoice, useHaruVoiceAvailability } from '@/lib/pbl/v2/haru/use-ha
 import {
   appendLearnerUtterances,
   appendVoiceUtterances,
-  hasUtteranceAudio,
   polishLearnerMessage,
   rememberUtteranceAudio,
 } from '@/lib/pbl/v2/haru/voice-utterances';
@@ -138,23 +137,26 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
   const projectRef = useRef(project);
   projectRef.current = project;
   const learnerShelvedRef = useRef(new Set<string>());
-  const polishLearnerUtterance = useCallback(async (utteranceId: string, verbatim: string) => {
-    try {
-      const response = await fetch('/api/pbl/v2/polish', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: verbatim }),
-      });
-      if (!response.ok || !onProjectChange) return;
-      const body = (await response.json().catch(() => null)) as { text?: unknown } | null;
-      if (typeof body?.text !== 'string' || !onProjectChange) return;
-      // 整理回来时可能已过了几秒——许洁又说了几句。读 projectRef 拿
-      // 最新 project,而不是闭包里那份陈的。
-      onProjectChange(polishLearnerMessage(projectRef.current, utteranceId, body.text));
-    } catch {
-      /* 整理失败只是少一个书面版按钮,原文仍在 */
-    }
-  }, [onProjectChange]);
+  const polishLearnerUtterance = useCallback(
+    async (utteranceId: string, verbatim: string) => {
+      try {
+        const response = await fetch('/api/pbl/v2/polish', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: verbatim }),
+        });
+        if (!response.ok || !onProjectChange) return;
+        const body = (await response.json().catch(() => null)) as { text?: unknown } | null;
+        if (typeof body?.text !== 'string' || !onProjectChange) return;
+        // 整理回来时可能已过了几秒——许洁又说了几句。读 projectRef 拿
+        // 最新 project,而不是闭包里那份陈的。
+        onProjectChange(polishLearnerMessage(projectRef.current, utteranceId, body.text));
+      } catch {
+        /* 整理失败只是少一个书面版按钮,原文仍在 */
+      }
+    },
+    [onProjectChange],
+  );
   useEffect(() => {
     if (!onProjectChange) return;
     const fresh = voice.learnerUtterances.filter((u) => !learnerShelvedRef.current.has(u.id));
@@ -283,8 +285,12 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
             <div className="flex items-start gap-2">
               <Mic className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: accent }} aria-hidden />
               <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-white/80">
-                {voice.tooLong && <span className="block text-amber-300/90">{t('pbl.v2.scene.voiceTooLong')}</span>}
-                {voice.error && !voice.tooLong && <span className="block text-rose-300/90">{voice.error}</span>}
+                {voice.tooLong && (
+                  <span className="block text-amber-300/90">{t('pbl.v2.scene.voiceTooLong')}</span>
+                )}
+                {voice.error && !voice.tooLong && (
+                  <span className="block text-rose-300/90">{voice.error}</span>
+                )}
               </div>
             </div>
           </div>
@@ -292,62 +298,62 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
 
         {/* slim bar — always present; doubles as the expand/collapse control */}
         <div className="flex items-center">
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className={cn(
-            'flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-left transition-colors',
-            'bg-[#101b32]/90 hover:bg-[#16233f]/90',
-          )}
-        >
-          <span
-            className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold text-white"
-            style={{ background: accent }}
-            aria-hidden
-          >
-            <CharacterAvatar name={character?.name} avatar={character?.avatar} compact />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-xs font-semibold text-white">
-              {character?.name ?? caption}
-            </span>
-            <span className="block truncate text-[10px] text-white/55">
-              {caption} · {title}
-            </span>
-          </span>
-          <span className="flex items-center gap-1 text-[10px] text-white/50">
-            {expanded ? t('pbl.v2.scene.collapse') : t('pbl.v2.scene.expand')}
-            {expanded ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
-          </span>
-        </button>
-        {/* Voice-practice toggle: shown only when a Haru server is reachable
-            and the scene has a character to voice. Mic-off while stopping. */}
-        {voiceAvailable && character && (
           <button
             type="button"
-            onClick={() => (voiceLive ? void voice.stop() : void voice.start(project))}
-            title={voiceLive ? t('pbl.v2.scene.voiceStop') : t('pbl.v2.scene.voiceStart')}
-            aria-label={voiceLive ? t('pbl.v2.scene.voiceStop') : t('pbl.v2.scene.voiceStart')}
+            onClick={() => setExpanded((v) => !v)}
             className={cn(
-              'flex h-[38px] w-10 shrink-0 items-center justify-center border-l border-white/[0.07] transition-colors',
-              voiceLive
-                ? 'bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
-                : 'bg-[#101b32]/90 text-white/70 hover:bg-[#16233f]/90 hover:text-white',
+              'flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-left transition-colors',
+              'bg-[#101b32]/90 hover:bg-[#16233f]/90',
             )}
           >
-            {voice.state === 'draining' ? (
-              <Square className="h-4 w-4" />
-            ) : voiceLive ? (
-              <MicOff className="h-4 w-4" />
-            ) : (
-              <Mic className="h-4 w-4" />
-            )}
+            <span
+              className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold text-white"
+              style={{ background: accent }}
+              aria-hidden
+            >
+              <CharacterAvatar name={character?.name} avatar={character?.avatar} compact />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs font-semibold text-white">
+                {character?.name ?? caption}
+              </span>
+              <span className="block truncate text-[10px] text-white/55">
+                {caption} · {title}
+              </span>
+            </span>
+            <span className="flex items-center gap-1 text-[10px] text-white/50">
+              {expanded ? t('pbl.v2.scene.collapse') : t('pbl.v2.scene.expand')}
+              {expanded ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </span>
           </button>
-        )}
+          {/* Voice-practice toggle: shown only when a Haru server is reachable
+            and the scene has a character to voice. Mic-off while stopping. */}
+          {voiceAvailable && character && (
+            <button
+              type="button"
+              onClick={() => (voiceLive ? void voice.stop() : void voice.start(project))}
+              title={voiceLive ? t('pbl.v2.scene.voiceStop') : t('pbl.v2.scene.voiceStart')}
+              aria-label={voiceLive ? t('pbl.v2.scene.voiceStop') : t('pbl.v2.scene.voiceStart')}
+              className={cn(
+                'flex h-[38px] w-10 shrink-0 items-center justify-center border-l border-white/[0.07] transition-colors',
+                voiceLive
+                  ? 'bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
+                  : 'bg-[#101b32]/90 text-white/70 hover:bg-[#16233f]/90 hover:text-white',
+              )}
+            >
+              {voice.state === 'draining' ? (
+                <Square className="h-4 w-4" />
+              ) : voiceLive ? (
+                <MicOff className="h-4 w-4" />
+              ) : (
+                <Mic className="h-4 w-4" />
+              )}
+            </button>
+          )}
         </div>
       </div>
       {/* Persona-overflow guidance: the settings dialog is where the author

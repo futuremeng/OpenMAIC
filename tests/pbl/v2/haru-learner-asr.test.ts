@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createLearnerAsr, normalizeVerbatim } from '@/lib/pbl/v2/asr/learner-asr';
-import {
-  appendLearnerUtterances,
-  polishLearnerMessage,
-} from '@/lib/pbl/v2/haru/voice-utterances';
+import { appendLearnerUtterances, polishLearnerMessage } from '@/lib/pbl/v2/haru/voice-utterances';
 import type { PBLProjectV2 } from '@/lib/pbl/v2/types';
 import { PBL_SIMULATOR_AGENT_ID } from '@/lib/pbl/v2/operations/kernel/progress';
 
@@ -34,7 +31,10 @@ class FakeRecognition {
 
   emit(...segments: Array<{ text: string; isFinal: boolean }>) {
     const results = segments.map((s) => ({ isFinal: s.isFinal, 0: { transcript: s.text } }));
-    this.onresult?.({ resultIndex: 0, results: Object.assign(results, { length: results.length }) });
+    this.onresult?.({
+      resultIndex: 0,
+      results: Object.assign(results, { length: results.length }),
+    });
   }
 }
 

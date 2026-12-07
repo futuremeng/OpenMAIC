@@ -35,7 +35,8 @@ let sockets: MockSocket[] = [];
 let decoderConfigs: { codec: string; sampleRate: number }[] = [];
 let decodedPackets: Uint8Array[][] = [];
 let flushed: number[] = [];
-let encoderOutputs: ((chunk: { byteLength: number; copyTo: (dst: Uint8Array) => void }) => void)[] = [];
+let encoderOutputs: ((chunk: { byteLength: number; copyTo: (dst: Uint8Array) => void }) => void)[] =
+  [];
 
 /** 手动触发一次编码器 output——和真机一样产出 Ogg 页;学员侧缓存就
  *  在这些页上。 */
@@ -119,7 +120,13 @@ class FakeAudioContext {
     return { connect() {}, disconnect() {} };
   }
   createScriptProcessor() {
-    const node = { onaudioprocess: null as null | ((e: { inputBuffer: { getChannelData: () => Float32Array } }) => void), connect() {}, disconnect() {} };
+    const node = {
+      onaudioprocess: null as
+        | null
+        | ((e: { inputBuffer: { getChannelData: () => Float32Array } }) => void),
+      connect() {},
+      disconnect() {},
+    };
     processors.push(node);
     return node;
   }
@@ -169,7 +176,9 @@ beforeEach(() => {
   g.WebSocket = FakeWebSocket;
   g.AudioDecoder = FakeAudioDecoder;
   g.AudioEncoder = class {
-    constructor(init: { output: (chunk: { byteLength: number; copyTo: (dst: Uint8Array) => void }) => void }) {
+    constructor(init: {
+      output: (chunk: { byteLength: number; copyTo: (dst: Uint8Array) => void }) => void;
+    }) {
       encoderOutputs.push(init.output);
     }
     configure() {}
@@ -423,13 +432,12 @@ describe('Haru voice client utterance pairing', () => {
     const taken = client.takeLearnerUtteranceAudio();
     expect(taken).not.toBeNull();
     expect(taken!.durationMs).toBe(80); // 2 frames × 40 ms
-    const recovered = await import('@/lib/pbl/v2/haru/ogg').then(
-      (m) => new m.HaruOggDemuxer().feed(taken!.audio),
+    const recovered = await import('@/lib/pbl/v2/haru/ogg').then((m) =>
+      new m.HaruOggDemuxer().feed(taken!.audio),
     );
     // 前两页是 OpusHead/OpusTags 元数据,和重播时一样滤掉。
     const packets = recovered.filter(
-      (p) =>
-        !(p.length >= 8 && p[0] === 0x4f && p[1] === 0x70 && p[2] === 0x75 && p[3] === 0x73),
+      (p) => !(p.length >= 8 && p[0] === 0x4f && p[1] === 0x70 && p[2] === 0x75 && p[3] === 0x73),
     );
     expect(packets).toEqual([Uint8Array.from([10, 11]), Uint8Array.from([12, 13])]);
     expect(client.takeLearnerUtteranceAudio()).toBeNull(); // take clears the shelf
