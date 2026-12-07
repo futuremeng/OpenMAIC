@@ -476,6 +476,12 @@ export interface PBLChatMessage {
    *  can show that character's name/avatar. Undefined on all normal
    *  (instructor/user) messages. */
   characterId?: string;
+  /** SCENARIO ONLY. Set when this line was transcribed from a live Haru
+   *  voice utterance (举手 mode). The audio is shelved session-side under
+   *  this id and replayable while the page holds it; the message itself is
+   *  an ordinary in-character line either way — voice is a way of speaking,
+   *  not a shape of message. */
+  voiceUtteranceId?: string;
 }
 
 /** Contract thread seat plus app-owned typed message history. */

@@ -27,21 +27,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronDown, ChevronUp, Hand, Mic, MicOff, RotateCcw, Square } from 'lucide-react';
+import { ChevronDown, ChevronUp, Hand, Mic, MicOff, Square } from 'lucide-react';
 import type { PBLProjectV2 } from '@/lib/pbl/v2/types';
 import { trimmedPBLText } from '@/lib/pbl/v2/readers';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { cn } from '@/lib/utils/cn';
 import { PBL_SIMULATOR_AGENT_ID } from '@/lib/pbl/v2/operations/kernel/progress';
 import { useHaruVoice, useHaruVoiceAvailability } from '@/lib/pbl/v2/haru/use-haru-voice';
+import {
+  appendVoiceUtterances,
+  hasUtteranceAudio,
+  rememberUtteranceAudio,
+} from '@/lib/pbl/v2/haru/voice-utterances';
 import { SceneBackdrop } from './scene-backdrop';
 import { sanitizeSceneVisual } from './scene-types';
 
 interface Props {
   readonly project: PBLProjectV2;
+  readonly onProjectChange?: (next: PBLProjectV2) => void;
 }
 
-export function ScenarioStage({ project }: Props) {
+export function ScenarioStage({ project, onProjectChange }: Props) {
   const { t } = useI18n();
 
   // --- Gate: scenario project, currently in a roleplay stage ---
@@ -104,6 +110,27 @@ export function ScenarioStage({ project }: Props) {
   const voice = useHaruVoice();
   const voiceLive =
     voice.state === 'connecting' || voice.state === 'listening' || voice.state === 'draining';
+
+  // 实时模式的发言以原有消息形态落进对话框:每一段新捕获的话轮上架音频、
+  // 折进 simulator 线程一次,之后完全走时间线的既有渲染。已上架的 id 记在
+  // ref 里,重渲染/重挂载不会双写。
+  const shelvedRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!onProjectChange) return;
+    const fresh = voice.utterances.filter((u) => !shelvedRef.current.has(u.id));
+    if (fresh.length === 0) return;
+    for (const u of fresh) {
+      shelvedRef.current.add(u.id);
+      rememberUtteranceAudio(u.id, u.audio);
+    }
+    onProjectChange(appendVoiceUtterances(project, fresh));
+    // `project` deliberately stays out of the dep array: appending reads the
+    // latest project at call time, and re-running on every project change
+    // would re-append the same shelf entries after a reload restores them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voice.utterances, onProjectChange]);
+
+  const voiceFailure = voice.error || voice.tooLong;
 
   if (!isRoleplay || !scenario) return null;
 
@@ -210,40 +237,16 @@ export function ScenarioStage({ project }: Props) {
             The strip outlives the session when utterances were captured: a
             15-second silence closes the duplex, but the author may still
             want to replay what 许洁 said. */}
-        {(voiceLive || voice.utterances.length > 0) && (
+        {/* 实时模式的失败才上屏:卡太长(去设置里缩人设)或其他错误。
+            成功的发言不在这里——它们以原有消息形态落在右侧对话框里,
+            语音只是发声方式,不是新形态。 */}
+        {voiceFailure && (
           <div className="border-b border-white/[0.07] bg-[#0c1527]/95 px-3 py-2">
             <div className="flex items-start gap-2">
               <Mic className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: accent }} aria-hidden />
               <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-white/80">
-                {voice.state === 'connecting' && <span className="text-white/50">{t('pbl.v2.scene.voiceConnecting')}</span>}
-                {voice.state === 'listening' && !voice.utterances.length && (
-                  <span className="text-white/50">{t('pbl.v2.scene.voiceListening')}</span>
-                )}
-                {voice.state === 'draining' && (
-                  <span className="text-white/50">{t('pbl.v2.scene.voiceDraining')}</span>
-                )}
-                {voice.utterances.map((utterance, index) => (
-                  <span key={index} className="flex items-start gap-1.5">
-                    <span className="min-w-0 flex-1">{utterance.text}</span>
-                    {utterance.audio.byteLength > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => voice.replay(utterance)}
-                        title={t('pbl.v2.scene.voiceReplay')}
-                        aria-label={t('pbl.v2.scene.voiceReplay')}
-                        className="mt-0.5 shrink-0 rounded p-0.5 text-white/50 transition-colors hover:bg-white/10 hover:text-white/90"
-                      >
-                        <RotateCcw className="h-3 w-3" aria-hidden />
-                      </button>
-                    )}
-                  </span>
-                ))}
-                {voice.tooLong && (
-                  <span className="block text-amber-300/90">{t('pbl.v2.scene.voiceTooLong')}</span>
-                )}
-                {voice.error && !voice.tooLong && (
-                  <span className="block text-rose-300/90">{voice.error}</span>
-                )}
+                {voice.tooLong && <span className="block text-amber-300/90">{t('pbl.v2.scene.voiceTooLong')}</span>}
+                {voice.error && !voice.tooLong && <span className="block text-rose-300/90">{voice.error}</span>}
               </div>
             </div>
           </div>

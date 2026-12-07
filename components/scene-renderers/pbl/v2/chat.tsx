@@ -23,6 +23,7 @@ import {
   Lightbulb,
   Loader2,
   MessageSquare,
+  RotateCcw,
 } from 'lucide-react';
 import { AvatarDisplay } from '@/components/ui/avatar-display';
 import { SpeechButton } from '@/components/audio/speech-button';
@@ -45,6 +46,7 @@ import {
   transitionProjectUiPhase,
 } from '@/lib/pbl/v2/operations/kernel/runtime-events';
 import { stripEvaluationTail } from '@/lib/pbl/v2/operations/runtime/eval-tail-parser';
+import { hasUtteranceAudio, playUtterance } from '@/lib/pbl/v2/haru/voice-utterances';
 import { isTaskCompletionReadyMessageContent } from '@/lib/pbl/v2/operations/kernel/task-completion';
 import { cn } from '@/lib/utils/cn';
 import { useInstructorStream, type StreamDisplayState } from './use-instructor-stream';
@@ -995,6 +997,7 @@ function MessageBubble({
   readonly typewriter?: boolean;
   readonly onTypewriterComplete?: (messageId: string) => void;
 }) {
+  const { t } = useI18n();
   // SCENARIO ONLY — neutral system narration (旁白): centred, italic, no
   // avatar/name, so it reads as the scene speaking, not a person.
   if (message.roleType === 'system') {
@@ -1016,11 +1019,27 @@ function MessageBubble({
     const name = character?.name ?? agentName;
     const content = trimmedPBLText(message.content);
     if (!content) return null;
+    // 实时模式的发言就是这条线里的一条普通消息;`voiceUtteranceId` 只决定
+    // 气泡里能不能重播——音频在页内架子上,刷新后消息仍在、声音不再。
+    const replayable = message.voiceUtteranceId && hasUtteranceAudio(message.voiceUtteranceId);
     return (
       <div className="flex justify-start">
         <CharacterAvatar character={character} name={name} />
         <div className="ml-2 max-w-[85%] rounded-2xl border border-amber-200/20 bg-amber-100/[0.06] px-4 py-3 text-sm text-card-foreground shadow-[0_12px_30px_rgba(6,16,34,0.22)]">
-          <div className="mb-1 text-[10px] uppercase tracking-wider text-amber-200/80">{name}</div>
+          <div className="mb-1 flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-amber-200/80">
+            <span>{name}</span>
+            {replayable && (
+              <button
+                type="button"
+                onClick={() => playUtterance(message.voiceUtteranceId!)}
+                title={t('pbl.v2.scene.voiceReplay')}
+                aria-label={t('pbl.v2.scene.voiceReplay')}
+                className="rounded p-0.5 text-amber-200/60 transition-colors hover:bg-amber-200/10 hover:text-amber-100"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden />
+              </button>
+            )}
+          </div>
           <MarkdownText content={content} />
         </div>
       </div>

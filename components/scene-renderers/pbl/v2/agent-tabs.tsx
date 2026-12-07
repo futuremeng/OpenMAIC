@@ -82,7 +82,7 @@ export function PBLV2AgentTabs({
       {/* SCENARIO ONLY (increment 5): entrance animation + persistent scene
           banner at the top of the chat column. Self-gates to null for
           ordinary projects and outside roleplay stages — zero footprint. */}
-      <ScenarioStage project={project} />
+      <ScenarioStage project={project} onProjectChange={onProjectChange} />
       <PBLV2Chat
         project={project}
         onProjectChange={onProjectChange}

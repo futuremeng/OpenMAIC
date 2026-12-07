@@ -21,7 +21,8 @@ import { createLogger } from '@/lib/logger';
 
 import type { PBLProjectV2 } from '../types';
 import { trimmedPBLText } from '../readers';
-import { createHaruVoiceClient, type HaruVoiceClient, type HaruVoiceState, type HaruUtterance } from './voice-client';
+import { createHaruVoiceClient, type HaruVoiceClient, type HaruVoiceState } from './voice-client';
+import { capturedUtteranceId, type CapturedUtterance } from './voice-utterances';
 
 const log = createLogger('PBL v2 Haru Voice Hook');
 
@@ -70,7 +71,7 @@ export interface HaruVoiceSession {
   state: HaruVoiceState;
   /** Model turns in order — each the transcript plus its buffered audio,
    *  shown as the scene's live captions with a per-utterance replay. */
-  utterances: HaruUtterance[];
+  utterances: CapturedUtterance[];
   /** The last failure, human-readable, or null. */
   error: string | null;
   /** True when Haru rejected the rendered card for length (422): the UI's cue
@@ -80,12 +81,12 @@ export interface HaruVoiceSession {
   stop: () => Promise<void>;
   /** Replay one buffered utterance's audio; a no-op when it arrived
    *  text-only or the client is gone. */
-  replay: (utterance: HaruUtterance) => void;
+  replay: (utterance: CapturedUtterance) => void;
 }
 
 export function useHaruVoice(): HaruVoiceSession {
   const [state, setState] = useState<HaruVoiceState>('idle');
-  const [utterances, setUtterances] = useState<HaruUtterance[]>([]);
+  const [utterances, setUtterances] = useState<CapturedUtterance[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [tooLong, setTooLong] = useState(false);
   const clientRef = useRef<HaruVoiceClient | null>(null);
@@ -152,7 +153,11 @@ export function useHaruVoice(): HaruVoiceSession {
         if (mountedRef.current) setState(next);
       },
       onUtterance: (utterance) => {
-        if (mountedRef.current) setUtterances((prev) => [...prev, utterance]);
+        // The chat timeline shelves audio by this id; the hook only holds
+        // the captured record the scenario stage folds into the thread.
+        if (mountedRef.current) {
+          setUtterances((prev) => [...prev, { id: capturedUtteranceId(), ...utterance }]);
+        }
       },
       onError: (message) => {
         log.warn(message);
@@ -171,7 +176,7 @@ export function useHaruVoice(): HaruVoiceSession {
     await clientRef.current?.stop();
   }, []);
 
-  const replay = useCallback((utterance: HaruUtterance) => {
+  const replay = useCallback((utterance: CapturedUtterance) => {
     clientRef.current?.replay(utterance.audio);
   }, []);
 
