@@ -57,8 +57,10 @@ import { HARU_CARD_TEMPLATES } from './card-templates';
 /** Mirrors `SYSTEM_PROMPT_MAX_CHARS` in Haru's `server.py`. */
 export const HARU_SYSTEM_PROMPT_MAX_CHARS = 4000;
 
-/** Mirrors `DEFAULT_GUIDANCE_SCALE` in Haru's `server.py`. */
-export const HARU_DEFAULT_GUIDANCE_SCALE = 1.5;
+/** Mirrors `DEFAULT_GUIDANCE_SCALE` in Haru's `server.py` (1.7: measured
+ *  against Haru's 100 box, 1.5 made cards recite their persona's domain
+ *  list as spoken credentials; 1.7 never does). */
+export const HARU_DEFAULT_GUIDANCE_SCALE = 1.7;
 
 /** The `guidance_scale` range Haru's `POST /api/session` accepts, in order. */
 export const HARU_GUIDANCE_SCALE_RANGE = [1, 2] as const;

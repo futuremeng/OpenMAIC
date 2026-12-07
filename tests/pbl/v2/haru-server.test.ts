@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PBLScenarioCharacter } from '@/lib/pbl/v2/types';
 import { HARU_CARD_TEMPLATES } from '@/lib/pbl/v2/haru/card-templates';
-import { HaruPromptTooLongError } from '@/lib/pbl/v2/haru/haru-card';
+import { HARU_DEFAULT_GUIDANCE_SCALE, HaruPromptTooLongError } from '@/lib/pbl/v2/haru/haru-card';
 import {
   HaruServerError,
   createHaruVoiceSession,
@@ -210,7 +210,7 @@ describe('createHaruVoiceSession', () => {
     // The LIVE server template rendered the prompt, not the built-in one.
     expect(String(payload.system_prompt).startsWith('LIVE LEAD')).toBe(true);
     expect(payload.reference_audio_id).toBe('default_zh');
-    expect(payload.guidance_scale).toBe(1.5);
+    expect(payload.guidance_scale).toBe(HARU_DEFAULT_GUIDANCE_SCALE);
     expect(result.systemPromptChars).toBe(String(payload.system_prompt).length);
   });
 
