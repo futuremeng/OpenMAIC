@@ -1116,6 +1116,11 @@
         "voiceSectionHint": "Cách nói được lấy mẫu — mỗi phiên tự nhiên khác nhau.",
         "voiceStabilityLabel": "Giọng ổn định (hạt giống cố định)",
         "voiceStabilityHint": "Cùng khóa, cùng quỹ đạo: tái hiện được. Beat sau vẫn đổi theo nội dung.",
+        "rehearsalLabel": "Chế độ d tập",
+        "rehearsalOff": "Tắt",
+        "rehearsalCue": "Gợi ý",
+        "rehearsalScript": "Kịch bản",
+        "rehearsalHint": "Có hiệu lực trong phiên giọng nói. Gợi ý = ý chính; Kịch bản = câu đọc nguyên văn.",
         "characterNameLabel": "Tên",
         "characterNamePlaceholder": "Tên nhân vật",
         "personaLabel": "Chân dung nhân vật",
@@ -1148,6 +1153,14 @@
         "distillSampleLinesHint": "Chỉ tham khảo — không tự động áp dụng.",
         "distillBeatObjectives": "Đề xuất mục tiêu theo hồi",
         "distillNotes": "Ghi chú"
+      },
+      "prompter": {
+        "cueTitle": "Prompter · gợi ý",
+        "scriptTitle": "Prompter · kịch bản",
+        "generating": "Đang tạo…",
+        "generatingHint": "Đang chờ phát biểu, hoặc đang tạo—tự sắp xếp ý trước.",
+        "failed": "Không có prompter—tự làm.",
+        "triggeredBy": "Sau: \"{{text}}…\""
       }
     }
   },

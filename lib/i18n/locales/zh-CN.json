@@ -1116,6 +1116,11 @@
         "voiceSectionHint": "许洁说这句话的方式由采样生成——每场自然不同。",
         "voiceStabilityLabel": "声线稳定(固定种子)",
         "voiceStabilityHint": "同一课程每次拿到同一条采样轨迹:可复现、可录课。论证目标推进后仍会随内容变化。",
+        "rehearsalLabel": "排练模式",
+        "rehearsalOff": "关",
+        "rehearsalCue": "提示",
+        "rehearsalScript": "台词",
+        "rehearsalHint": "语音会话进行中生效。提示给「可以谈什么」的要点;台词给可以直接照着读的句子。",
         "characterNameLabel": "姓名",
         "characterNamePlaceholder": "角色姓名",
         "personaLabel": "人设",
@@ -1148,6 +1153,14 @@
         "distillSampleLinesHint": "仅供参考，不会自动填入。",
         "distillBeatObjectives": "分幕目标建议",
         "distillNotes": "备注"
+      },
+      "prompter": {
+        "cueTitle": "提词器 · 提示",
+        "scriptTitle": "提词器 · 台词",
+        "generating": "生成中…",
+        "generatingHint": "许洁还在说,或提词生成中——先组织自己的思路。",
+        "failed": "提词暂缺,自己来。",
+        "triggeredBy": "因许洁:「{{text}}…」"
       }
     }
   },

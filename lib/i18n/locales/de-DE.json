@@ -1116,6 +1116,11 @@
         "voiceSectionHint": "Die Delivery wird gesampelt — ändert sich von sich aus pro Session.",
         "voiceStabilityLabel": "Stabile Stimme (fester Seed)",
         "voiceStabilityHint": "Gleicher Kurs, gleiche Trajektorie: reproduzierbar. Folgt Beats ändern sich weiter mit dem Inhalt.",
+        "rehearsalLabel": "Probelang-Modus",
+        "rehearsalOff": "Aus",
+        "rehearsalCue": "Hinweise",
+        "rehearsalScript": "Drehbuch",
+        "rehearsalHint": "Aktiv während einer Sprachsession. Hinweise = Themen; Drehbuch = vorlesbare Sätze.",
         "characterNameLabel": "Name",
         "characterNamePlaceholder": "Name der Figur",
         "personaLabel": "Persona",
@@ -1148,6 +1153,14 @@
         "distillSampleLinesHint": "Nur zur Orientierung — wird nicht automatisch übernommen.",
         "distillBeatObjectives": "Vorschläge für Abschnittsziele",
         "distillNotes": "Hinweise"
+      },
+      "prompter": {
+        "cueTitle": "Prompter · Hinweise",
+        "scriptTitle": "Prompter · Drehbuch",
+        "generating": "Generiere…",
+        "generatingHint": "Sie spricht noch, oder Generierung läuft — erst eigene Gedanken.",
+        "failed": "Prompter fehlt — allein weiter.",
+        "triggeredBy": "Nach: „{{text}}…\""
       }
     }
   },

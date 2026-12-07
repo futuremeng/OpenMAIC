@@ -1116,6 +1116,11 @@
         "voiceSectionHint": "전달 방식은 샘플링으로 결정—매번 자연스럽게 달라짐.",
         "voiceStabilityLabel": "안정된 음성(고정 시드)",
         "voiceStabilityHint": "같은コースなら同じ 궤적: 재현·녹화 가능. 목표가 진행되면 콘텐츠에 따라 변함.",
+        "rehearsalLabel": "리허설 모드",
+        "rehearsalOff": "끔",
+        "rehearsalCue": "힌트",
+        "rehearsalScript": "대본",
+        "rehearsalHint": "음성 세션 중 활성화. 힌트는 요점, 대본은 그대로 읽는 문장.",
         "characterNameLabel": "이름",
         "characterNamePlaceholder": "캐릭터 이름",
         "personaLabel": "페르소나",
@@ -1148,6 +1153,14 @@
         "distillSampleLinesHint": "참고용이며 자동으로 적용되지 않습니다.",
         "distillBeatObjectives": "비트 목표 제안",
         "distillNotes": "메모"
+      },
+      "prompter": {
+        "cueTitle": "프롬프터 · 힌트",
+        "scriptTitle": "프롬프터 · 대본",
+        "generating": "생성 중…",
+        "generatingHint": "상대의 발언을 기다리는 중—먼저 자기 생각을 정리하세요.",
+        "failed": "프롬프터 없음. 스스로 진행.",
+        "triggeredBy": "직전 발언: \"{{text}}…\""
       }
     }
   },

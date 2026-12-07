@@ -1116,6 +1116,11 @@
         "voiceSectionHint": "A entrega é amostrada — muda naturalmente a cada sessão.",
         "voiceStabilityLabel": "Voz estável (semente fixa)",
         "voiceStabilityHint": "Mesmo curso, mesma trajetória: reprodutível. Beats seguintes ainda mudam com o conteúdo.",
+        "rehearsalLabel": "Modo de ensaio",
+        "rehearsalOff": "Desl.",
+        "rehearsalCue": "Dicas",
+        "rehearsalScript": "Roteiro",
+        "rehearsalHint": "Ativo durante sessão de voz. Dicas = o que cobrir; Roteiro = frases para ler.",
         "characterNameLabel": "Nome",
         "characterNamePlaceholder": "Nome do personagem",
         "personaLabel": "Persona",
@@ -1148,6 +1153,14 @@
         "distillSampleLinesHint": "Apenas referência — não é aplicado automaticamente.",
         "distillBeatObjectives": "Sugestões de objetivo por ato",
         "distillNotes": "Anotações"
+      },
+      "prompter": {
+        "cueTitle": "Prompter · dicas",
+        "scriptTitle": "Prompter · roteiro",
+        "generating": "Gerando…",
+        "generatingHint": "Ela ainda fala, ou gerando — organize suas ideias primeiro.",
+        "failed": "Prompter indisponível — siga sozinho.",
+        "triggeredBy": "Após: \"{{text}}…\""
       }
     }
   },

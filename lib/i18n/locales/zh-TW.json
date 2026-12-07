@@ -1116,6 +1116,11 @@
         "voiceSectionHint": "許潔說這句話的方式由採樣生成——每場自然不同。",
         "voiceStabilityLabel": "聲線穩定(固定種子)",
         "voiceStabilityHint": "同一課程每次拿到同一條採樣軌跡:可複現、可錄課。論證目標推進後仍會隨內容變化。",
+        "rehearsalLabel": "排練模式",
+        "rehearsalOff": "關",
+        "rehearsalCue": "提示",
+        "rehearsalScript": "台詞",
+        "rehearsalHint": "語音會話進行中生效。提示給「可以談什麼」的要點;台詞給可以直接照著讀的句子。",
         "characterNameLabel": "姓名",
         "characterNamePlaceholder": "角色姓名",
         "personaLabel": "人設",
@@ -1148,6 +1153,14 @@
         "distillSampleLinesHint": "僅供參考，不會自動填入。",
         "distillBeatObjectives": "分幕目標建議",
         "distillNotes": "備註"
+      },
+      "prompter": {
+        "cueTitle": "提詞器 · 提示",
+        "scriptTitle": "提詞器 · 台詞",
+        "generating": "生成中…",
+        "generatingHint": "許潔還在說,或提詞生成中——先組織自己的思路。",
+        "failed": "提詞暫缺,自己來。",
+        "triggeredBy": "因許潔:「{{text}}…」"
       }
     }
   },

@@ -1116,6 +1116,11 @@
         "voiceSectionHint": "La delivery est échantillonnée — elle diffère à chaque session.",
         "voiceStabilityLabel": "Voix stable (graine fixe)",
         "voiceStabilityHint": "Même cours, même trajectoire : reproductible, enregistrable. Les beats suivants changent encore avec le contenu.",
+        "rehearsalLabel": "Mode répétition",
+        "rehearsalOff": "Non",
+        "rehearsalCue": "Indices",
+        "rehearsalScript": "Script",
+        "rehearsalHint": "Actif pendant une session vocale. Indices = quoi couvrir; Script = phrases à lire.",
         "characterNameLabel": "Nom",
         "characterNamePlaceholder": "Nom du personnage",
         "personaLabel": "Persona",
@@ -1148,6 +1153,14 @@
         "distillSampleLinesHint": "Référence uniquement — pas appliquées automatiquement.",
         "distillBeatObjectives": "Objectifs de scène suggérés",
         "distillNotes": "Notes"
+      },
+      "prompter": {
+        "cueTitle": "Prompteur · indices",
+        "scriptTitle": "Prompteur · script",
+        "generating": "Génération…",
+        "generatingHint": "Elle parle encore, ou génération en cours — organizez vos idées.",
+        "failed": "Prompteur indisponible — à vous.",
+        "triggeredBy": "Après : « {{text}}… »"
       }
     }
   },

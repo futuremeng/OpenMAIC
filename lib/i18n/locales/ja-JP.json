@@ -1116,6 +1116,11 @@
         "voiceSectionHint": "言い方はサンプルで決まる——毎回自然に異なる。",
         "voiceStabilityLabel": "声線安定(固定シード)",
         "voiceStabilityHint": "同じコースなら同じサンプリング軌道:再現・録画可能。目標が進むと内容に応じて変わる。",
+        "rehearsalLabel": "リハースルモード",
+        "rehearsalOff": "オフ",
+        "rehearsalCue": "ヒント",
+        "rehearsalScript": "台詞",
+        "rehearsalHint": "音声セッション中に有効。ヒントは話す要点、台詞はそのまま読める一文。",
         "characterNameLabel": "名前",
         "characterNamePlaceholder": "キャラクター名",
         "personaLabel": "ペルソナ",
@@ -1148,6 +1153,14 @@
         "distillSampleLinesHint": "参考のみ——自動では反映されません。",
         "distillBeatObjectives": "ビート目標の提案",
         "distillNotes": "メモ"
+      },
+      "prompter": {
+        "cueTitle": "プロンプター · ヒント",
+        "scriptTitle": "プロンプター · 台詞",
+        "generating": "生成中…",
+        "generatingHint": "話し相手の発言を待つか、生成中——まず自分の思路を。",
+        "failed": "プロンプターなし。自分でいく。",
+        "triggeredBy": "直前の発言:「{{text}}…」"
       }
     }
   },

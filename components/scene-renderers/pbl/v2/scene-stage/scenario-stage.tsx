@@ -35,6 +35,13 @@ import { cn } from '@/lib/utils/cn';
 import { PBL_SIMULATOR_AGENT_ID } from '@/lib/pbl/v2/operations/kernel/progress';
 import { useHaruVoice, useHaruVoiceAvailability } from '@/lib/pbl/v2/haru/use-haru-voice';
 import { useLiveVoiceThread } from '@/lib/pbl/v2/haru/use-live-voice-thread';
+import {
+  REHEARSAL_MODE_EVENT,
+  readRehearsalMode,
+  useRehearsalPrompter,
+  type RehearsalMode,
+} from '@/lib/pbl/v2/haru/use-rehearsal-prompter';
+import { RehearsalPrompterPanel, shouldShowPrompter } from '../rehearsal-prompter';
 import { SceneBackdrop } from './scene-backdrop';
 import { sanitizeSceneVisual } from './scene-types';
 
@@ -110,6 +117,16 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
   // 实时模式的两条话轮流(许洁 / 苏晚清)折进 simulator 线程——折条、
   // 上架、异步整理全在 hook 里,这里只付一行调用。
   useLiveVoiceThread(voice, project, onProjectChange);
+
+  // 排练模式:设置弹窗写 localStorage 后广播,这里只监听同步——无 prop
+  // 钻透。提词器的触发与折条同源(许洁话轮落地)。
+  const [rehearsalMode, setRehearsalMode] = useState<RehearsalMode>(readRehearsalMode);
+  useEffect(() => {
+    const sync = () => setRehearsalMode(readRehearsalMode());
+    window.addEventListener(REHEARSAL_MODE_EVENT, sync);
+    return () => window.removeEventListener(REHEARSAL_MODE_EVENT, sync);
+  }, []);
+  const prompter = useRehearsalPrompter(rehearsalMode, voice, project, voiceLive);
 
   const voiceFailure = voice.error || voice.tooLong;
 
@@ -302,6 +319,12 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
       {voice.tooLong && !voiceLive && (
         <div className="px-1 pt-1.5 text-[11px] text-amber-300/80">
           {t('pbl.v2.scene.voiceTooLong')}
+        </div>
+      )}
+      {/* 排练模式的提词器:只在语音会话存活且模式非 off 时挂出 */}
+      {shouldShowPrompter(rehearsalMode, voiceLive) && (
+        <div className="px-1 pt-1.5">
+          <RehearsalPrompterPanel mode={rehearsalMode} state={prompter} />
         </div>
       )}
     </div>

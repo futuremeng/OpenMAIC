@@ -1116,6 +1116,11 @@
         "voiceSectionHint": "Подача сэмплуется — каждый сеанс различается.",
         "voiceStabilityLabel": "Стабильный голос (фикс. зерно)",
         "voiceStabilityHint": "Тот же курс — та же траектория: воспроизводимо. Продвижение целей всё равно меняет вывод.",
+        "rehearsalLabel": "Режим репетиции",
+        "rehearsalOff": "Выкл",
+        "rehearsalCue": "Подсказки",
+        "rehearsalScript": "Сценарий",
+        "rehearsalHint": "Работает во время голосовой сессии. Подсказки — тезисы; сценарий — текст для чтения.",
         "characterNameLabel": "Имя",
         "characterNamePlaceholder": "Имя персонажа",
         "personaLabel": "Персона",
@@ -1148,6 +1153,14 @@
         "distillSampleLinesHint": "Только для справки — не применяется автоматически.",
         "distillBeatObjectives": "Предлагаемые цели сцен",
         "distillNotes": "Примечания"
+      },
+      "prompter": {
+        "cueTitle": "Промптер · подсказки",
+        "scriptTitle": "Промптер · сценарий",
+        "generating": "Генерация…",
+        "generatingHint": "Она ещё говорит или генерация идёт — сначала свои мысли.",
+        "failed": "Промптер недоступен — сами.",
+        "triggeredBy": "После: «{{text}}…»"
       }
     }
   },

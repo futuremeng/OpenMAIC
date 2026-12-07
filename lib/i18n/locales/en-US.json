@@ -1116,6 +1116,11 @@
         "voiceSectionHint": "How she delivers a line is sampled — it differs naturally each session.",
         "voiceStabilityLabel": "Stable voice (fixed seed)",
         "voiceStabilityHint": "Same course, same sampling trajectory: reproducible, recordable. Advancing beats still change it with content.",
+        "rehearsalLabel": "Rehearsal mode",
+        "rehearsalOff": "Off",
+        "rehearsalCue": "Cues",
+        "rehearsalScript": "Script",
+        "rehearsalHint": "Active during a voice session. Cues suggest what to cover; Script gives lines you can read aloud.",
         "characterNameLabel": "Name",
         "characterNamePlaceholder": "Character name",
         "personaLabel": "Persona",
@@ -1148,6 +1153,14 @@
         "distillSampleLinesHint": "Reference only — not applied.",
         "distillBeatObjectives": "Suggested beat objectives",
         "distillNotes": "Notes"
+      },
+      "prompter": {
+        "cueTitle": "Prompter · cues",
+        "scriptTitle": "Prompter · script",
+        "generating": "Generating…",
+        "generatingHint": "She is still speaking, or the prompt is generating — organize your own thoughts first.",
+        "failed": "Prompter unavailable — go solo.",
+        "triggeredBy": "After: \"{{text}}…\""
       }
     }
   },

@@ -64,6 +64,11 @@ import { cn } from '@/lib/utils/cn';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { trimmedPBLText } from '@/lib/pbl/v2/readers';
 import { readVoiceStability, writeVoiceStability } from '@/lib/pbl/v2/haru/use-haru-voice';
+import {
+  readRehearsalMode,
+  writeRehearsalMode,
+  type RehearsalMode,
+} from '@/lib/pbl/v2/haru/use-rehearsal-prompter';
 import type { PBLProjectV2, PBLScenarioCharacter, PBLScenarioConfig } from '@/lib/pbl/v2/types';
 
 /** Same cap as `PERSONA_MAX` in AgentRosterPanel — the persona field is the
@@ -392,6 +397,7 @@ export function ScenarioSettingsDialog({
 
   const [distillOpen, setDistillOpen] = useState(false);
   const [voiceStable, setVoiceStable] = useState(readVoiceStability);
+  const [rehearsalMode, setRehearsalMode] = useState<RehearsalMode>(readRehearsalMode);
   const [sourceMaterial, setSourceMaterial] = useState('');
   const [distill, setDistill] = useState<DistillState>({ status: 'idle' });
 
@@ -865,6 +871,44 @@ export function ScenarioSettingsDialog({
                   </span>
                 </span>
               </label>
+
+              {/* 排练模式三档选择器:语音会话进行中生效 */}
+              <div className="mt-3.5 border-t border-white/[0.06] pt-3">
+                <span className="block text-[13px] text-slate-200">
+                  {t('pbl.v2.settings.rehearsalLabel')}
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-label={t('pbl.v2.settings.rehearsalLabel')}
+                  className="mt-2 flex gap-1.5"
+                >
+                  {(['off', 'cue', 'script'] as const).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      role="radio"
+                      aria-checked={rehearsalMode === option}
+                      onClick={() => {
+                        setRehearsalMode(option);
+                        writeRehearsalMode(option);
+                      }}
+                      className={cn(
+                        'flex-1 rounded-md px-2 py-1.5 text-[12px] transition-colors',
+                        rehearsalMode === option
+                          ? 'bg-violet-500/25 text-violet-100 ring-1 ring-violet-400/40'
+                          : 'bg-white/[0.04] text-slate-400 hover:bg-white/[0.08] hover:text-slate-200',
+                      )}
+                    >
+                      {t(
+                        `pbl.v2.settings.rehearsal${option.charAt(0).toUpperCase()}${option.slice(1)}`,
+                      )}
+                    </button>
+                  ))}
+                </div>
+                <span className="mt-1.5 block text-[11px] leading-snug text-slate-400">
+                  {t('pbl.v2.settings.rehearsalHint')}
+                </span>
+              </div>
             </SettingsSection>
 
             {/* 分幕目标 — one editable objective per role-play beat */}

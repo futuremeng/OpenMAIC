@@ -1116,6 +1116,11 @@
         "voiceSectionHint": "La entrega se muestrea — cambia naturalmente cada sesión.",
         "voiceStabilityLabel": "Voz estable (semilla fija)",
         "voiceStabilityHint": "Mismo curso, misma trayectoria: reproducible. Los beats siguientes aún cambian con el contenido.",
+        "rehearsalLabel": "Modo de ensayo",
+        "rehearsalOff": "Apag.",
+        "rehearsalCue": "Pistas",
+        "rehearsalScript": "Guion",
+        "rehearsalHint": "Activo en sesión de voz. Pistas = qué cubrir; Guion = frases para leer.",
         "characterNameLabel": "Nombre",
         "characterNamePlaceholder": "Nombre del personaje",
         "personaLabel": "Personalidad",
@@ -1148,6 +1153,14 @@
         "distillSampleLinesHint": "Solo referencia; no se aplican automáticamente.",
         "distillBeatObjectives": "Objetivos sugeridos por acto",
         "distillNotes": "Notas"
+      },
+      "prompter": {
+        "cueTitle": "Prompter · pistas",
+        "scriptTitle": "Prompter · guion",
+        "generating": "Generando…",
+        "generatingHint": "Todavía habla, o generando — organice sus ideas.",
+        "failed": "Prompter no disponible — siga usted.",
+        "triggeredBy": "Tras: \"{{text}}…\""
       }
     }
   },
