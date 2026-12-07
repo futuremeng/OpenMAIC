@@ -339,6 +339,58 @@ describe('Haru voice client utterance pairing', () => {
     vi.useRealTimers();
   });
 
+  it('许洁的 own ending closes her message without waiting for an interruption', async () => {
+    vi.useFakeTimers();
+    const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
+
+    const speech = Uint8Array.from([21, 22]);
+    socket.emit(HARU_WS_KIND_AUDIO, oggPayload([speech]));
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('收还是不收?'));
+    expect(utterances).toHaveLength(0); // still mid-sentence
+
+    // 4.5 s of silence with listening frames still arriving: she finished;
+    // the message leaves on its own, and the listening frame stays out.
+    vi.advanceTimersByTime(4600);
+    socket.emit(HARU_WS_KIND_AUDIO, oggPayload([Uint8Array.from([77, 77])]));
+    expect(utterances).toHaveLength(1);
+    expect(utterances[0]!.text).toBe('收还是不收?');
+    const recovered = new (await import('@/lib/pbl/v2/haru/ogg')).HaruOggDemuxer().feed(
+      utterances[0]!.audio,
+    );
+    expect(recovered).toContainEqual(speech);
+    expect(recovered).not.toContainEqual(Uint8Array.from([77, 77]));
+    vi.useRealTimers();
+  });
+
+  it('苏晚清 long answer does not bleed listening silence into 许洁的 next turn', async () => {
+    vi.useFakeTimers();
+    const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
+
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('收还是不收?'));
+    vi.advanceTimersByTime(4600);
+    socket.emit(HARU_WS_KIND_AUDIO, oggPayload([Uint8Array.from([31])])); // self-close
+    expect(utterances).toHaveLength(1);
+
+    // 苏晚清 answers for 4 s: her listening frames pile up outside the
+    // leading window and stay out of 许洁's next replay.
+    vi.advanceTimersByTime(4000);
+    socket.emit(HARU_WS_KIND_AUDIO, oggPayload([Uint8Array.from([55])]));
+
+    // 许洁 resumes: her speech buffers again once her text flows.
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('好,你接着说'));
+    socket.emit(HARU_WS_KIND_AUDIO, oggPayload([Uint8Array.from([62])]));
+    vi.advanceTimersByTime(4600);
+    socket.emit(HARU_WS_KIND_AUDIO, oggPayload([Uint8Array.from([88])]));
+    expect(utterances).toHaveLength(2);
+    const recovered = new (await import('@/lib/pbl/v2/haru/ogg')).HaruOggDemuxer().feed(
+      utterances[1]!.audio,
+    );
+    expect(recovered).toContainEqual(Uint8Array.from([62]));
+    expect(recovered).not.toContainEqual(Uint8Array.from([55])); // 苏's answer silence
+    expect(recovered).not.toContainEqual(Uint8Array.from([88])); // post-ending listening
+    vi.useRealTimers();
+  });
+
   it('flushes an utterance still in flight when the session closes', async () => {
     const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
     socket.emit(HARU_WS_KIND_AUDIO, oggPayload([Uint8Array.from([9, 9])]));

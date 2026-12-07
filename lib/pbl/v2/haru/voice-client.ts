@@ -67,6 +67,16 @@ const FLOOR_TAKE_MS = 800;
  *  own voice leaking past the echo canceller must not trigger the learner
  *  taking the floor mid-sentence. */
 const FLOOR_TAKE_DELAY_MS = 1000;
+/** 许洁's own ending: her text silent this long while downlink frames keep
+ *  arriving means she finished her piece — the message leaves now instead
+ *  of waiting for an interruption that may never come. A moderator's
+ *  self-prompting breath runs 1-2 s; 4.5 s past her last word she has
+ *  yielded the floor. */
+const CLOSE_AFTER_TEXT_MS = 4500;
+/** A turn's leading audio (a frame's audio rides ahead of its first text
+ *  delta) buffers only within this window of the previous close — 苏晚清's
+ *  long answers must not pile listening silence into 许洁's next replay. */
+const LEADING_AUDIO_WINDOW_MS = 1500;
 /** Rough speech level on a desk mic: speech sits well above it, room
  *  noise below. Paired with the sustained-run rule, no calibration needed. */
 const SPEECH_RMS = 0.05;
@@ -145,8 +155,12 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
   // other value is a performance.now() timestamp. 0 would collide with a
   // clock that genuinely reads 0.
   let lastUtteranceTextAt = -1;
+  // When the previous utterance left: 苏晚清's answers must not pile their
+  // listening silence into 许洁's next turn's leading-audio window.
+  let utteranceClosedAt: number | null = null;
 
   function closeUtterance() {
+    utteranceClosedAt = performance.now();
     if (!pendingUtteranceText) {
       pendingUtteranceAudio = [];
       return;
@@ -396,19 +410,32 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
           finishClose();
         }
         break;
-      case HARU_WS_KIND_AUDIO:
+      case HARU_WS_KIND_AUDIO: {
         feedAudio(payload);
+        const now = performance.now();
         // Only buffer audio while her utterance is actually being spoken:
         // listening frames after the speech stops must not lengthen the
-        // replay of what she said. The gate opens for a turn that has not
-        // spoken yet — a frame's audio rides ahead of its first text delta.
-        if (
-          lastUtteranceTextAt < 0 ||
-          performance.now() - lastUtteranceTextAt < FLOOR_TAKE_DELAY_MS
-        ) {
+        // replay of what she said. A fresh turn's leading audio buffers
+        // only within LEADING_AUDIO_WINDOW_MS of the previous close (or
+        // from session start when nothing ever closed).
+        const speaking = lastUtteranceTextAt >= 0 && now - lastUtteranceTextAt < FLOOR_TAKE_DELAY_MS;
+        const leadingOpen =
+          lastUtteranceTextAt < 0 &&
+          (utteranceClosedAt === null || now - utteranceClosedAt < LEADING_AUDIO_WINDOW_MS);
+        if (speaking || leadingOpen) {
           pendingUtteranceAudio.push(payload.slice());
         }
+        // 许洁's own ending: her text silent past the close window while
+        // frames keep arriving = she finished; the message leaves now.
+        if (
+          pendingUtteranceText &&
+          lastUtteranceTextAt >= 0 &&
+          now - lastUtteranceTextAt >= CLOSE_AFTER_TEXT_MS
+        ) {
+          closeUtterance();
+        }
         break;
+      }
       case HARU_WS_KIND_TEXT: {
         const text = new TextDecoder().decode(payload).trim();
         if (text.startsWith('[error]')) {
