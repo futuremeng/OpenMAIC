@@ -10,7 +10,7 @@
  * WebCodecs and WebSocket are stubbed at the global level; the Ogg round
  * trip is the real muxer/demuxer from `haru/ogg.ts`.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HaruOggMuxer } from '@/lib/pbl/v2/haru/ogg';
 import {
@@ -172,6 +172,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   const g = globalThis as Record<string, unknown>;
   delete g.WebSocket;
   delete g.AudioDecoder;
@@ -223,6 +224,34 @@ describe('Haru voice client utterance pairing', () => {
     expect(utterances).toHaveLength(2);
     expect(utterances[1]!.text).toBe('别急。');
     expect(utterances[1]!.audio.byteLength).toBe(0);
+  });
+
+  it('splits on a speaking pause when the transcript carries no punctuation', async () => {
+    vi.useFakeTimers();
+    const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
+
+    // 许洁's transcript runs without sentence punctuation in practice, so
+    // a 1.5 s text gap is the boundary that matters.
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('喂'));
+    vi.advanceTimersByTime(400);
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('听得到吗'));
+    expect(utterances).toHaveLength(0); // still one breath
+
+    vi.advanceTimersByTime(1600); // a real pause: she stopped
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('好'));
+    expect(utterances).toHaveLength(1);
+    expect(utterances[0]!.text).toBe('喂听得到吗');
+
+    vi.advanceTimersByTime(300);
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('我说'));
+    expect(utterances).toHaveLength(1); // same breath, joined, no closer yet
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('。'));
+    expect(utterances).toHaveLength(2); // the joined sentence closes on its punctuation
+    expect(utterances[1]!.text).toBe('好我说。');
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode(' ')); // blank delta: skipped
+    expect(utterances).toHaveLength(2);
+
+    vi.useRealTimers();
   });
 
   it('flushes a sentence still in flight when the session closes', async () => {

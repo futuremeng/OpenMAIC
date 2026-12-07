@@ -52,9 +52,12 @@ export const HARU_FRAME_SAMPLES = 960;
  *  the callback-based desktop playout, buffer scheduling needs no
  *  underrun-hold: a late packet simply starts when it lands. */
 const PLAYOUT_BUFFER_SECONDS = 0.8;
-/** Caption-segment boundary: Haru's text deltas are per-frame, so a segment
- *  ends when its joined text ends on a sentence terminator — zh, en, and
- *  the ellipsis case included. */
+/** Caption-segment boundary: Haru's text deltas are per-frame and, in
+ *  practice, carry little or no punctuation — so a segment ends on a
+ *  speaking pause: a text gap of this size means the character stopped
+ *  and what is on screen is done. Sentence-ending punctuation closes a
+ *  segment immediately when the transcript does carry one. */
+const SEGMENT_GAP_MS = 1500;
 const SENTENCE_END_RE = /[。！？!?…][」』」”’)?！。]*$/;
 /** After `stop()`, keep the connection alive this long past the last
  *  transcript delta so the model can finish its sentence. */
@@ -127,6 +130,7 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
    *  said — a replay re-voices that whole segment. */
   let pendingUtteranceAudio: Uint8Array[] = [];
   let pendingUtteranceText = '';
+  let lastUtteranceTextAt = 0;
 
   function closeUtterance() {
     if (!pendingUtteranceText) {
@@ -143,6 +147,7 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
     options.onUtterance?.({ text: pendingUtteranceText, audio });
     pendingUtteranceAudio = [];
     pendingUtteranceText = '';
+    lastUtteranceTextAt = 0;
   }
 
   /** Mic frames buffered until the handshake arrives — the server sends it
@@ -368,9 +373,13 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
         } else if (text) {
           lastTranscriptAt = performance.now();
           options.onTranscript?.(text);
-          // A sentence end closes the caption segment: joined text plus
-          // every packet spoken for it leaves for replay.
+          // A speaking pause closes the segment on screen before this
+          // delta starts a new one; so does sentence-ending punctuation
+          // when the transcript carries it.
+          const now = lastTranscriptAt;
+          if (pendingUtteranceText && now - lastUtteranceTextAt >= SEGMENT_GAP_MS) closeUtterance();
           pendingUtteranceText += text;
+          lastUtteranceTextAt = now;
           if (SENTENCE_END_RE.test(pendingUtteranceText.trimEnd())) closeUtterance();
         }
         break;
