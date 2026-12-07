@@ -182,9 +182,13 @@ export function useHaruVoice(): HaruVoiceSession {
       lang: project.language?.startsWith('zh') ? 'zh-CN' : (project.language ?? 'zh-CN'),
       onUtterance: (verbatim) => {
         if (mountedRef.current) {
+          // 和许洁侧重播对称:ASR 闭合话轮的同一时刻拉走客户端缓存的
+          // 上行音频——她的话有文字也有声音。空手时音频为空,文本仍是
+          // 记录;scenario-stage 把字节上架后气泡才出重播按钮。
+          const audio = clientRef.current?.takeLearnerUtteranceAudio() ?? new Uint8Array();
           setLearnerUtterances((prev) => [
             ...prev,
-            { id: capturedUtteranceId(), text: verbatim, audio: new Uint8Array() },
+            { id: capturedUtteranceId(), text: verbatim, audio },
           ]);
         }
       },

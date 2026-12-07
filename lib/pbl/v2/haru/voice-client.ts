@@ -77,6 +77,12 @@ const CLOSE_AFTER_TEXT_MS = 4500;
  *  delta) buffers only within this window of the previous close — 苏晚清's
  *  long answers must not pile listening silence into 许洁's next replay. */
 const LEADING_AUDIO_WINDOW_MS = 1500;
+/** 学员侧音频缓存的尾巴:苏晚清说完后继续缓存到这个时长再停——尾音、
+ *  呼吸都在里头;许洁接话后的回声泄漏被同一扇1.5 s 门挡在缓存外。 */
+const LEARNER_AUDIO_TAIL_MS = 1500;
+/** 学员侧一段缓存的字节上限(约 80 秒 Opus):超长答辩截断而不是吃掉
+ *  整个页面的内存——重播到截断处为止。 */
+const LEARNER_AUDIO_CAP_BYTES = 250_000;
 /** Rough speech level on a desk mic: speech sits well above it, room
  *  noise below. Paired with the sustained-run rule, no calibration needed. */
 const SPEECH_RMS = 0.05;
@@ -117,6 +123,10 @@ export interface HaruVoiceClient {
   /** Play one buffered utterance's audio again, queued behind anything the
    *  live session is still playing. No-op for a text-only utterance. */
   replay(audio: Uint8Array): void;
+  /** 苏晚清自上次拉取以来累积的上行音频(Ogg 线上字节)。学员话轮由 ASR
+   *  闭合时拉走一次:有她的话就有她的声音,和许洁侧重播对称。空手时
+   *  返回 null——文本仍是记录,声音只是附件。 */
+  takeLearnerUtteranceAudio(): Uint8Array | null;
   state(): HaruVoiceState;
 }
 
@@ -212,6 +222,13 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
           message[0] = HARU_WS_KIND_AUDIO;
           message.set(page, 1);
           if (socket?.readyState === WebSocket.OPEN) socket.send(message);
+          // 同一份线上字节存下来就是学员侧重播素材——苏晚清开口过且
+          // 静默未超尾巴时长才缓存:许洁 40 分钟独白的麦克风回声不会
+          // 混进她的答辩录音。
+          if (learnerEverSpoke && learnerQuietMs < LEARNER_AUDIO_TAIL_MS && learnerAudioBytes < LEARNER_AUDIO_CAP_BYTES) {
+            pendingLearnerAudio.push(page.slice());
+            learnerAudioBytes += page.byteLength;
+          }
         }
       },
       error: (error) => fail(`Opus encoder: ${error.message}`),
@@ -244,6 +261,13 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
   /** 苏晚清's sustained-energy run so far; any quiet chunk resets it. */
   let floorTakeRunMs = 0;
 
+  /** 学员侧音频缓存:她开口过的证据 + 距最后一次语音级能量多久 + 已缓存
+   *  的线上字节。ASR 闭合话轮时 take 一次清空;会话 stop 时清空。 */
+  let pendingLearnerAudio: Uint8Array[] = [];
+  let learnerAudioBytes = 0;
+  let learnerEverSpoke = false;
+  let learnerQuietMs = 0;
+
   function pumpMicrophone(chunk: Float32Array) {
     if (stopped) return;
     // 话轮信号在上行链路里:苏晚清开口 = 地板易主。持续 800 ms 的语音级
@@ -253,7 +277,15 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
     let energy = 0;
     for (let i = 0; i < chunk.length; i += 1) energy += chunk[i]! * chunk[i]!;
     const rms = Math.sqrt(energy / Math.max(1, chunk.length));
-    floorTakeRunMs = rms >= SPEECH_RMS ? floorTakeRunMs + (chunk.length / HARU_CAPTURE_SAMPLE_RATE) * 1000 : 0;
+    const chunkMs = (chunk.length / HARU_CAPTURE_SAMPLE_RATE) * 1000;
+    const loud = rms >= SPEECH_RMS;
+    floorTakeRunMs = loud ? floorTakeRunMs + chunkMs : 0;
+    if (loud) {
+      learnerEverSpoke = true;
+      learnerQuietMs = 0;
+    } else if (learnerEverSpoke) {
+      learnerQuietMs += chunkMs;
+    }
     if (
       pendingUtteranceText &&
       lastUtteranceTextAt >= 0 &&
@@ -503,6 +535,22 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
       replayUtteranceAudio(audio, ensurePlaybackContext());
     },
 
+    takeLearnerUtteranceAudio() {
+      if (pendingLearnerAudio.length === 0) return null;
+      const total = pendingLearnerAudio.reduce((sum, part) => sum + part.byteLength, 0);
+      const audio = new Uint8Array(total);
+      let offset = 0;
+      for (const part of pendingLearnerAudio) {
+        audio.set(part, offset);
+        offset += part.byteLength;
+      }
+      pendingLearnerAudio = [];
+      learnerAudioBytes = 0;
+      learnerEverSpoke = false;
+      learnerQuietMs = 0;
+      return audio;
+    },
+
     start() {
       if (startPromise) return startPromise;
       startPromise = new Promise<void>((resolve, reject) => {
@@ -573,6 +621,11 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
         stopResolve = resolve;
       });
       stopped = true;
+      // 拉取式的学员音频缓存:会话结束后未拉走的碎片不再属于任何人。
+      pendingLearnerAudio = [];
+      learnerAudioBytes = 0;
+      learnerEverSpoke = false;
+      learnerQuietMs = 0;
       teardownCapture();
       setState('draining');
       lastTranscriptAt = performance.now();

@@ -159,7 +159,10 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
     if (!onProjectChange) return;
     const fresh = voice.learnerUtterances.filter((u) => !learnerShelvedRef.current.has(u.id));
     if (fresh.length === 0) return;
-    for (const u of fresh) learnerShelvedRef.current.add(u.id);
+    for (const u of fresh) {
+      learnerShelvedRef.current.add(u.id);
+      rememberUtteranceAudio(u.id, u.audio); // 空音频 no-op;上行缓存到位才有声
+    }
     onProjectChange(appendLearnerUtterances(project, fresh));
     for (const u of fresh) void polishLearnerUtterance(u.id, u.text);
     // eslint-disable-next-line react-hooks/exhaustive-deps

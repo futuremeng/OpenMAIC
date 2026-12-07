@@ -35,6 +35,14 @@ let sockets: MockSocket[] = [];
 let decoderConfigs: { codec: string; sampleRate: number }[] = [];
 let decodedPackets: Uint8Array[][] = [];
 let flushed: number[] = [];
+let encoderOutputs: ((chunk: { byteLength: number; copyTo: (dst: Uint8Array) => void }) => void)[] = [];
+
+/** 手动触发一次编码器 output——和真机一样产出 Ogg 页;学员侧缓存就
+ *  在这些页上。 */
+function emitEncodedPage(bytes: Uint8Array): void {
+  const output = encoderOutputs[encoderOutputs.length - 1];
+  output?.({ byteLength: bytes.length, copyTo: (dst) => dst.set(bytes) });
+}
 
 class FakeWebSocket {
   static OPEN = 1;
@@ -153,6 +161,7 @@ function framed(kind: number, payload: Uint8Array): ArrayBuffer {
 beforeEach(() => {
   sockets = [];
   processors = [];
+  encoderOutputs = [];
   decoderConfigs = [];
   decodedPackets = [];
   flushed = [];
@@ -160,7 +169,9 @@ beforeEach(() => {
   g.WebSocket = FakeWebSocket;
   g.AudioDecoder = FakeAudioDecoder;
   g.AudioEncoder = class {
-    constructor(_init: unknown) {}
+    constructor(init: { output: (chunk: { byteLength: number; copyTo: (dst: Uint8Array) => void }) => void }) {
+      encoderOutputs.push(init.output);
+    }
     configure() {}
     encode() {}
     close() {}
@@ -389,6 +400,57 @@ describe('Haru voice client utterance pairing', () => {
     expect(recovered).not.toContainEqual(Uint8Array.from([55])); // 苏's answer silence
     expect(recovered).not.toContainEqual(Uint8Array.from([88])); // post-ending listening
     vi.useRealTimers();
+  });
+
+  it('buffers 苏晚清 uplink audio while she speaks and hands it to take()', async () => {
+    const { client } = await startedClient({ chatUrl: 'ws://test' });
+    const node = processors[processors.length - 1]!;
+    const chunkLen = 4096;
+    const loud = new Float32Array(chunkLen).fill(0.1);
+    const quiet = new Float32Array(chunkLen);
+
+    node.onaudioprocess?.({ inputBuffer: { getChannelData: () => loud } });
+    emitEncodedPage(Uint8Array.from([10, 11]));
+    node.onaudioprocess?.({ inputBuffer: { getChannelData: () => loud } });
+    emitEncodedPage(Uint8Array.from([12, 13]));
+
+    // 2 s of quiet: past the 1.5 s tail — 许洁接话后的麦克风回声不进缓存。
+    for (let i = 0; i < 12; i += 1) {
+      node.onaudioprocess?.({ inputBuffer: { getChannelData: () => quiet } });
+    }
+    emitEncodedPage(Uint8Array.from([14]));
+
+    const audio = client.takeLearnerUtteranceAudio();
+    expect(audio).not.toBeNull();
+    const recovered = await import('@/lib/pbl/v2/haru/ogg').then(
+      (m) => new m.HaruOggDemuxer().feed(audio!),
+    );
+    // 前两页是 OpusHead/OpusTags 元数据,和重播时一样滤掉。
+    const packets = recovered.filter(
+      (p) =>
+        !(p.length >= 8 && p[0] === 0x4f && p[1] === 0x70 && p[2] === 0x75 && p[3] === 0x73),
+    );
+    expect(packets).toEqual([Uint8Array.from([10, 11]), Uint8Array.from([12, 13])]);
+    expect(client.takeLearnerUtteranceAudio()).toBeNull(); // take clears the shelf
+  });
+
+  it('keeps 许洁 monologue echo out of the learner shelf until 苏 speaks', async () => {
+    const { client } = await startedClient({ chatUrl: 'ws://test' });
+    const node = processors[processors.length - 1]!;
+    const quiet = new Float32Array(4096); // 苏晚清 hasn't spoken; mic carries
+    for (let i = 0; i < 6; i += 1) {
+      // 许洁's 40-min monologue leaking through the room.
+      node.onaudioprocess?.({ inputBuffer: { getChannelData: () => quiet } });
+      emitEncodedPage(Uint8Array.from([i]));
+    }
+    expect(client.takeLearnerUtteranceAudio()).toBeNull();
+
+    // 苏 picks up: from her first speech-level chunk the shelf opens.
+    node.onaudioprocess?.({
+      inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
+    });
+    emitEncodedPage(Uint8Array.from([77]));
+    expect(client.takeLearnerUtteranceAudio()).not.toBeNull();
   });
 
   it('flushes an utterance still in flight when the session closes', async () => {
