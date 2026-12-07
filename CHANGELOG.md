@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Features
 
+- PBL v2: Haru voice practice for scenario role-play — a duplex mic session voicing the scene character on a Haru voice server (`HARU_SERVER_URL` in `.env.example`; unset = the entry stays hidden). The scenario stage banner gains a mic toggle: starting compiles the character server-side (`POST /api/pbl/v2/haru/session`, live card template from Haru with the repo's built-in copy as fallback, Haru's built-in voice when no clip was uploaded), then the browser runs the Ogg/Opus duplex over Haru's `/api/chat` WebSocket with live captions and a drain-to-finish stop. A rendered persona over Haru's 4000-char prompt cap comes back as 422 `HARU_PROMPT_TOO_LONG` with a pointer to shorten the persona in the character-settings dialog instead of a truncated card.
+
 - PBL v2: character-settings distillation — `POST /api/pbl/v2/character-distill` takes pasted source material about a real person (with optional scenario context, an existing card to refine, and scene beats) and returns the role-play character card the runtime voices (`name`/`persona`/`situation`, optional `boundaries`/`openingLine`), 3–5 style-exemplar `sampleLines`, and private per-beat `beatObjectives`, deterministically validated before acceptance. `@openmaic/generation` 0.3.37 exports `distillCharacter` and `CharacterDistillError`.
 
 ## [1.6.1] - 2026-12-04

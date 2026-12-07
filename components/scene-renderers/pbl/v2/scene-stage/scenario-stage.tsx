@@ -27,12 +27,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronDown, ChevronUp, Hand } from 'lucide-react';
+import { ChevronDown, ChevronUp, Hand, Mic, MicOff, Square } from 'lucide-react';
 import type { PBLProjectV2 } from '@/lib/pbl/v2/types';
 import { trimmedPBLText } from '@/lib/pbl/v2/readers';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { cn } from '@/lib/utils/cn';
 import { PBL_SIMULATOR_AGENT_ID } from '@/lib/pbl/v2/operations/kernel/progress';
+import { useHaruVoice, useHaruVoiceAvailability } from '@/lib/pbl/v2/haru/use-haru-voice';
 import { SceneBackdrop } from './scene-backdrop';
 import { sanitizeSceneVisual } from './scene-types';
 
@@ -94,6 +95,15 @@ export function ScenarioStage({ project }: Props) {
   // Cosmetic character wave (retrigger via key bump).
   const [waveKey, setWaveKey] = useState(0);
   const wave = useCallback(() => setWaveKey((k) => k + 1), []);
+
+  // Voice practice (Haru): a duplex mic session voicing this character,
+  // offered only when the deployment has a reachable Haru server. Hooks must
+  // run unconditionally, so the availability probe and session state live
+  // here and the gate is `available && isRoleplay` at render time.
+  const { available: voiceAvailable } = useHaruVoiceAvailability();
+  const voice = useHaruVoice();
+  const voiceLive =
+    voice.state === 'connecting' || voice.state === 'listening' || voice.state === 'draining';
 
   if (!isRoleplay || !scenario) return null;
 
@@ -194,12 +204,42 @@ export function ScenarioStage({ project }: Props) {
           )}
         </AnimatePresence>
 
+        {/* Voice-practice session strip: live transcript while the duplex
+            runs, plus the two failures the author can act on (persona too
+            long → shorten it in the settings dialog; anything else → retry). */}
+        {voiceLive && (
+          <div className="border-b border-white/[0.07] bg-[#0c1527]/95 px-3 py-2">
+            <div className="flex items-start gap-2">
+              <Mic className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: accent }} aria-hidden />
+              <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-white/80">
+                {voice.state === 'connecting' && <span className="text-white/50">{t('pbl.v2.scene.voiceConnecting')}</span>}
+                {voice.state === 'listening' && !voice.transcript.length && (
+                  <span className="text-white/50">{t('pbl.v2.scene.voiceListening')}</span>
+                )}
+                {voice.state === 'draining' && (
+                  <span className="text-white/50">{t('pbl.v2.scene.voiceDraining')}</span>
+                )}
+                {voice.transcript.map((piece, index) => (
+                  <span key={index} className="block">…{piece}</span>
+                ))}
+                {voice.tooLong && (
+                  <span className="block text-amber-300/90">{t('pbl.v2.scene.voiceTooLong')}</span>
+                )}
+                {voice.error && !voice.tooLong && (
+                  <span className="block text-rose-300/90">{voice.error}</span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* slim bar — always present; doubles as the expand/collapse control */}
+        <div className="flex items-center">
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
           className={cn(
-            'flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors',
+            'flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-left transition-colors',
             'bg-[#101b32]/90 hover:bg-[#16233f]/90',
           )}
         >
@@ -227,7 +267,39 @@ export function ScenarioStage({ project }: Props) {
             )}
           </span>
         </button>
+        {/* Voice-practice toggle: shown only when a Haru server is reachable
+            and the scene has a character to voice. Mic-off while stopping. */}
+        {voiceAvailable && character && (
+          <button
+            type="button"
+            onClick={() => (voiceLive ? void voice.stop() : void voice.start(project))}
+            title={voiceLive ? t('pbl.v2.scene.voiceStop') : t('pbl.v2.scene.voiceStart')}
+            aria-label={voiceLive ? t('pbl.v2.scene.voiceStop') : t('pbl.v2.scene.voiceStart')}
+            className={cn(
+              'flex h-[38px] w-10 shrink-0 items-center justify-center border-l border-white/[0.07] transition-colors',
+              voiceLive
+                ? 'bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
+                : 'bg-[#101b32]/90 text-white/70 hover:bg-[#16233f]/90 hover:text-white',
+            )}
+          >
+            {voice.state === 'draining' ? (
+              <Square className="h-4 w-4" />
+            ) : voiceLive ? (
+              <MicOff className="h-4 w-4" />
+            ) : (
+              <Mic className="h-4 w-4" />
+            )}
+          </button>
+        )}
+        </div>
       </div>
+      {/* Persona-overflow guidance: the settings dialog is where the author
+          fixes it, so the cue points there instead of dead-ending. */}
+      {voice.tooLong && !voiceLive && (
+        <div className="px-1 pt-1.5 text-[11px] text-amber-300/80">
+          {t('pbl.v2.scene.voiceTooLong')}
+        </div>
+      )}
     </div>
   );
 }

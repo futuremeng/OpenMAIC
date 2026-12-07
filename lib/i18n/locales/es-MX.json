@@ -949,7 +949,13 @@
         "expand": "Expandir",
         "collapse": "Contraer",
         "greetHint": "Toca para saludar",
-        "label": "La escena"
+        "label": "La escena",
+        "voiceStart": "Práctica de voz",
+        "voiceStop": "Detener la práctica de voz",
+        "voiceConnecting": "Conectando…",
+        "voiceListening": "Escuchando — adelante.",
+        "voiceDraining": "Cerrando — dejando que termine…",
+        "voiceTooLong": "Los ajustes del personaje son demasiado largos: recorta la persona en los ajustes y reintenta."
       },
       "milestoneCard": {
         "title": "Revisión del hito",

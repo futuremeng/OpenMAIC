@@ -949,7 +949,13 @@
         "expand": "توسيع",
         "collapse": "طي",
         "greetHint": "انقر للتحية",
-        "label": "المشهد"
+        "label": "المشهد",
+        "voiceStart": "التدريب الصوتي",
+        "voiceStop": "إيقاف التدريب الصوتي",
+        "voiceConnecting": "جارٍ الاتصال…",
+        "voiceListening": "أستمع — تفضّل بالكلام.",
+        "voiceDraining": "إنهاء — دعها تُكمل…",
+        "voiceTooLong": "إعدادات الشخصية طويلة جدًا: اختصر الشخصية في الإعدادات وأعد المحاولة."
       },
       "milestoneCard": {
         "title": "تقييم المرحلة",

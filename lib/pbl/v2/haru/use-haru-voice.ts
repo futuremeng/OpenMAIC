@@ -1,0 +1,167 @@
+'use client';
+
+/**
+ * PBL v2 — Haru voice session hook (browser side).
+ *
+ * The lifecycle glue between the two Haru seams: `POST /api/pbl/v2/haru/session`
+ * (server.ts compiles the scenario character and returns a duplex `chatUrl`)
+ * and `createHaruVoiceClient` (voice-client.ts runs the mic → speaker
+ * conversation). One session per mount: starting replaces any live one, and
+ * an unmount drains and closes it.
+ *
+ * Availability is a one-shot probe of `GET /api/pbl/v2/haru/status` — the
+ * voice server is a deployment-level fact, not per-course state, so the UI
+ * asks once per page load and hides the entry when the operator has not
+ * pointed `HARU_SERVER_URL` at a running server.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { createLogger } from '@/lib/logger';
+
+import type { PBLProjectV2 } from '../types';
+import { trimmedPBLText } from '../readers';
+import { createHaruVoiceClient, type HaruVoiceClient, type HaruVoiceState } from './voice-client';
+
+const log = createLogger('PBL v2 Haru Voice Hook');
+
+/** The subset of `/api/pbl/v2/haru/status` the entry gate reads. */
+interface HaruStatusResponse {
+  success?: boolean;
+  configured?: boolean;
+  reachable?: boolean;
+  ready?: boolean;
+}
+
+/** One-shot: is a reachable, configured Haru server there to talk to? */
+export function useHaruVoiceAvailability(): { available: boolean } {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch('/api/pbl/v2/haru/status');
+        const body = (await response.json()) as HaruStatusResponse;
+        if (!cancelled) setAvailable(body.configured === true && body.reachable === true);
+      } catch {
+        // A status probe that fails hides the entry — the voice mode is
+        // additive, and a broken probe must not block the text scene.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return { available };
+}
+
+/** The current beat's private objective: the first not-done microtask of the
+ *  stage milestone that carries one — the same beat the text Simulator would
+ *  be voicing right now. */
+function currentBeatObjective(project: PBLProjectV2): string | undefined {
+  const active = project.milestones.find((m) => m.status === 'active');
+  if (!active) return undefined;
+  return active.microtasks?.find(
+    (t) => t.status !== 'completed' && t.status !== 'skipped' && trimmedPBLText(t.characterObjective) !== '',
+  )?.characterObjective;
+}
+
+export interface HaruVoiceSession {
+  state: HaruVoiceState;
+  /** Model transcript pieces, in order — shown as the scene's live captions. */
+  transcript: string[];
+  /** The last failure, human-readable, or null. */
+  error: string | null;
+  /** True when Haru rejected the rendered card for length (422): the UI's cue
+   *  to shorten the character's persona in the settings dialog. */
+  tooLong: boolean;
+  start: (project: PBLProjectV2) => Promise<void>;
+  stop: () => Promise<void>;
+}
+
+export function useHaruVoice(): HaruVoiceSession {
+  const [state, setState] = useState<HaruVoiceState>('idle');
+  const [transcript, setTranscript] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [tooLong, setTooLong] = useState(false);
+  const clientRef = useRef<HaruVoiceClient | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      // Unmount drains and closes the live session, mirroring a Stop press.
+      void clientRef.current?.stop();
+    };
+  }, []);
+
+  const start = useCallback(async (project: PBLProjectV2) => {
+    const character = project.scenario?.characters?.[0];
+    if (!character) return;
+    // A start replaces any live session.
+    await clientRef.current?.stop().catch(() => undefined);
+    clientRef.current = null;
+    setTranscript([]);
+    setError(null);
+    setTooLong(false);
+
+    // The learner is the 'user'-typed role; its name is what the card calls
+    // them (`other_name`).
+    const learner = project.roles.find((role) => role.type === 'user');
+    let response: Response;
+    try {
+      response = await fetch('/api/pbl/v2/haru/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          character,
+          learnerRole: project.scenario?.learnerRole,
+          learnerName: learner?.name,
+          beatObjective: currentBeatObjective(project),
+          language: project.language,
+        }),
+      });
+    } catch (err) {
+      if (mountedRef.current) setError(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const body = (await response.json().catch(() => null)) as {
+      success?: boolean;
+      chatUrl?: string;
+      error?: string;
+      errorCode?: string;
+    } | null;
+    if (!mountedRef.current) return;
+    if (!response.ok || !body?.success || !body.chatUrl) {
+      if (body?.errorCode === 'HARU_PROMPT_TOO_LONG') setTooLong(true);
+      setError(body?.error ?? 'The Haru voice session could not start.');
+      return;
+    }
+    const client = createHaruVoiceClient({
+      chatUrl: body.chatUrl,
+      onStateChange: (next) => {
+        if (mountedRef.current) setState(next);
+      },
+      onTranscript: (text) => {
+        if (mountedRef.current) setTranscript((prev) => [...prev, text]);
+      },
+      onError: (message) => {
+        log.warn(message);
+        if (mountedRef.current) setError(message);
+      },
+    });
+    clientRef.current = client;
+    try {
+      await client.start();
+    } catch {
+      // start() already reported via onStateChange/onError.
+    }
+  }, []);
+
+  const stop = useCallback(async () => {
+    await clientRef.current?.stop();
+  }, []);
+
+  return { state, transcript, error, tooLong, start, stop };
+}

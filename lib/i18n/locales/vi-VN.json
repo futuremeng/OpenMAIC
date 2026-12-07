@@ -949,7 +949,13 @@
         "expand": "Mở rộng",
         "collapse": "Thu gọn",
         "greetHint": "Bấm để chào",
-        "label": "Tình huống"
+        "label": "Tình huống",
+        "voiceStart": "Luyện nói",
+        "voiceStop": "Dừng luyện nói",
+        "voiceConnecting": "Đang kết nối…",
+        "voiceListening": "Đang nghe — cứ nói.",
+        "voiceDraining": "Đang kết thúc — để cô ấy nói nốt…",
+        "voiceTooLong": "Cài đặt nhân vật quá dài: hãy rút gọn persona trong cài đặt rồi thử lại."
       },
       "milestoneCard": {
         "title": "Nhận xét chặng",

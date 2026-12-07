@@ -949,7 +949,13 @@
         "expand": "Expand",
         "collapse": "Collapse",
         "greetHint": "Tap to say hi",
-        "label": "The scene"
+        "label": "The scene",
+        "voiceStart": "음성 롤플레이",
+        "voiceStop": "음성 롤플레이 중지",
+        "voiceConnecting": "연결 중…",
+        "voiceListening": "듣는 중입니다 — 말씀해 주세요.",
+        "voiceDraining": "마무리 중 — 그녀가 다 끝내길 기다리는 중…",
+        "voiceTooLong": "캐릭터 설정이 너무 깁니다: 설정에서 페르소나를 줄인 뒤 다시 시도하세요."
       },
       "milestoneCard": {
         "title": "Milestone Review",

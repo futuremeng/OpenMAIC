@@ -949,7 +949,13 @@
         "expand": "展開",
         "collapse": "收起",
         "greetHint": "點一下打個招呼",
-        "label": "場景"
+        "label": "場景",
+        "voiceStart": "語音對練",
+        "voiceStop": "停止語音對練",
+        "voiceConnecting": "正在連線…",
+        "voiceListening": "在聽——請開口。",
+        "voiceDraining": "收尾中——等她說完…",
+        "voiceTooLong": "角色設定太长了：請在角色設定裡精簡人設後重試。"
       },
       "milestoneCard": {
         "title": "階段測評",

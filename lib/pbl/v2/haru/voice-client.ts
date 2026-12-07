@@ -1,0 +1,404 @@
+/**
+ * PBL v2 — Haru duplex voice client (browser side).
+ *
+ * One live conversation with a scenario character over Haru's WebSocket:
+ * the browser's microphone, encoded and muxed on the way out, and the
+ * model's voice and transcript decoded and played on the way back. This is
+ * the piece `createHaruVoiceSession` (server.ts) sets up — it hands back a
+ * `chatUrl`, and this module is what connects to it.
+ *
+ * Transport shape (mirrors `haru/server.py`'s `_converse` and the live
+ * tests' helper): binary messages, one leading kind byte — 0x00 handshake,
+ * 0x01 Ogg/Opus audio, 0x02 UTF-8 transcript text, 0x06 ping. The uplink
+ * waits for the server's handshake before a single mic frame leaves, so the
+ * opening line always starts first; after that both directions run full
+ * duplex. Audio is Ogg-framed Opus: `./ogg` provides the framing seam,
+ * WebCodecs the codec.
+ *
+ * Frame sizes: uplink encodes 20 ms packets (960 samples at 24 kHz — a
+ * WebCodecs-legal Opus duration), because Haru's server stream-decodes the
+ * uplink and pops its own 133 ms conversation frames from the sample
+ * stream; it never asked senders for 133 ms packets. Downlink packets are
+ * Haru's own (40 ms at 48 kHz granules) and are played as they decode.
+ *
+ * Playback runs on its own 48 kHz context while capture runs on 24 kHz:
+ * the decoder outputs 48 kHz (Opus's native rate) and a 24 kHz playback
+ * context would resample every frame. AEC comes from the mic constraints
+ * (`echoCancellation`), not from context coherence.
+ */
+
+import { createLogger } from '@/lib/logger';
+
+import { HaruOggDemuxer, HaruOggMuxer, GRANULES_PER_20MS } from './ogg';
+
+const log = createLogger('PBL v2 Haru Voice Client');
+
+/** Haru's socket message kinds (`haru/server.py`). */
+export const HARU_WS_KIND_HANDSHAKE = 0x00;
+export const HARU_WS_KIND_AUDIO = 0x01;
+export const HARU_WS_KIND_TEXT = 0x02;
+export const HARU_WS_KIND_PING = 0x06;
+
+/** Uplink geometry: 20 ms of mono 16-bit PCM at 24 kHz. */
+export const HARU_CAPTURE_SAMPLE_RATE = 24000;
+export const HARU_FRAME_SAMPLES = 960;
+
+/** Model frames arrive in 133 ms bursts at 48 kHz granules; playback holds
+ *  this much buffered audio before starting, so a jittery decode gap does
+ *  not chop the voice. */
+const PLAYOUT_BUFFER_SECONDS = 0.2;
+/** After `stop()`, keep the connection alive this long past the last
+ *  transcript delta so the model can finish its sentence. */
+const DRAIN_QUIET_SECONDS = 6;
+
+export type HaruVoiceState = 'idle' | 'connecting' | 'listening' | 'draining' | 'closed' | 'error';
+
+export interface HaruVoiceClientOptions {
+  /** The `chatUrl` from `POST /api/pbl/v2/haru/session`. */
+  chatUrl: string;
+  onStateChange?: (state: HaruVoiceState) => void;
+  /** Model transcript deltas, one socket text message each. */
+  onTranscript?: (text: string) => void;
+  onError?: (message: string) => void;
+}
+
+export interface HaruVoiceClient {
+  /** Acquire the mic, connect, and start the duplex session. Resolves when
+   *  the server's handshake arrived (the opening line follows on its own). */
+  start(): Promise<void>;
+  /** Stop capturing, keep draining until the model goes quiet, then close. */
+  stop(): Promise<void>;
+  state(): HaruVoiceState;
+}
+
+function bytesToBase64Preview(bytes: Uint8Array, length = 4): string {
+  return Array.from(bytes.subarray(0, length))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join(' ');
+}
+
+export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoiceClient {
+  let socket: WebSocket | null = null;
+  let captureContext: AudioContext | null = null;
+  let playbackContext: AudioContext | null = null;
+  let processor: ScriptProcessorNode | null = null;
+  let source: MediaStreamAudioSourceNode | null = null;
+  let stream: MediaStream | null = null;
+  let encoder: AudioEncoder | null = null;
+  let decoder: AudioDecoder | null = null;
+  let muxer: HaruOggMuxer | null = null;
+  const demuxer = new HaruOggDemuxer();
+
+  let currentState: HaruVoiceState = 'idle';
+  let handshakeDone = false;
+  let stopped = false;
+  let startPromise: Promise<void> | null = null;
+  let stopPromise: Promise<void> | null = null;
+
+  /** Mic frames buffered until the handshake arrives — the server sends it
+   *  immediately on connect, so the buffer is milliseconds, never seconds. */
+  let preHandshakeFrames: Float32Array[] = [];
+  /** 480-sample accumulation between encoder inputs (capture delivers in
+   *  4096-sample processor blocks). */
+  let pendingPcm = new Float32Array(0);
+  let nextPlayTime = 0;
+  let playStarted = false;
+  let lastTranscriptAt = 0;
+  let drainTimer: ReturnType<typeof setInterval> | null = null;
+
+  function setState(next: HaruVoiceState) {
+    if (currentState === next) return;
+    currentState = next;
+    options.onStateChange?.(next);
+  }
+
+  // -------------------------------------------------------------------------
+  // Uplink: mic → 20 ms frames → WebCodecs Opus → Ogg pages → socket
+  // -------------------------------------------------------------------------
+
+  function ensureEncoder() {
+    if (encoder) return;
+    muxer = new HaruOggMuxer(undefined, GRANULES_PER_20MS);
+    encoder = new AudioEncoder({
+      output: (chunk) => {
+        const packet = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(packet);
+        const pages = muxer!.page(packet);
+        for (const page of pages) {
+          const message = new Uint8Array(1 + page.length);
+          message[0] = HARU_WS_KIND_AUDIO;
+          message.set(page, 1);
+          if (socket?.readyState === WebSocket.OPEN) socket.send(message);
+        }
+      },
+      error: (error) => fail(`Opus encoder: ${error.message}`),
+    });
+    encoder.configure({
+      codec: 'opus',
+      sampleRate: HARU_CAPTURE_SAMPLE_RATE,
+      numberOfChannels: 1,
+    });
+  }
+
+  function encodeSamples(samples: Float32Array) {
+    ensureEncoder();
+    // A fresh copy: AudioData wants a Float32Array over a plain ArrayBuffer,
+    // and subarray views carry the wider buffer type.
+    const pcm = new Float32Array(samples.length);
+    pcm.set(samples);
+    const data = new AudioData({
+      format: 'f32-planar',
+      sampleRate: HARU_CAPTURE_SAMPLE_RATE,
+      numberOfFrames: pcm.length,
+      numberOfChannels: 1,
+      timestamp: Math.round((performance.now() * HARU_CAPTURE_SAMPLE_RATE) / 1000),
+      data: pcm,
+    });
+    encoder!.encode(data);
+    data.close();
+  }
+
+  function pumpMicrophone(chunk: Float32Array) {
+    if (stopped) return;
+    const merged = new Float32Array(pendingPcm.length + chunk.length);
+    merged.set(pendingPcm, 0);
+    merged.set(chunk, pendingPcm.length);
+    let offset = 0;
+    while (merged.length - offset >= HARU_FRAME_SAMPLES) {
+      const frame = merged.subarray(offset, offset + HARU_FRAME_SAMPLES);
+      if (!handshakeDone) {
+        preHandshakeFrames.push(frame.slice());
+      } else {
+        encodeSamples(frame);
+      }
+      offset += HARU_FRAME_SAMPLES;
+    }
+    pendingPcm = merged.subarray(offset).slice();
+  }
+
+  function flushPreHandshake() {
+    for (const frame of preHandshakeFrames) encodeSamples(frame);
+    preHandshakeFrames = [];
+  }
+
+  // -------------------------------------------------------------------------
+  // Downlink: socket → Ogg demux → WebCodecs decode → scheduled playback
+  // -------------------------------------------------------------------------
+
+  function ensurePlaybackContext() {
+    if (playbackContext) return playbackContext;
+    try {
+      playbackContext = new AudioContext({ sampleRate: 48000 });
+    } catch {
+      playbackContext = new AudioContext();
+    }
+    return playbackContext;
+  }
+
+  function ensureDecoder() {
+    if (decoder) return;
+    decoder = new AudioDecoder({
+      output: (audio) => playDecoded(audio),
+      error: (error) => log.warn(`Opus decoder: ${error.message}`),
+    });
+    decoder.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
+  }
+
+  function playDecoded(audio: AudioData) {
+    const context = ensurePlaybackContext();
+    const frames = audio.numberOfFrames;
+    const buffer = context.createBuffer(1, frames, audio.sampleRate);
+    const channel = buffer.getChannelData(0);
+    if (audio.numberOfChannels === 1 && audio.format === 'f32-planar') {
+      audio.copyTo(channel, { planeIndex: 0, format: 'f32-planar' });
+    } else {
+      // Interleaved copy: lib.dom requires the options form, and a mono
+      // interleaved 'f32' copy is the layout `channel` expects.
+      const interleaved = new Float32Array(frames);
+      audio.copyTo(interleaved, { format: 'f32', planeIndex: 0, frameCount: frames, frameOffset: 0 });
+      channel.set(interleaved);
+    }
+    if (!playStarted) {
+      nextPlayTime = context.currentTime + PLAYOUT_BUFFER_SECONDS;
+      playStarted = true;
+    }
+    const sourceNode = context.createBufferSource();
+    sourceNode.buffer = buffer;
+    sourceNode.connect(context.destination);
+    const when = Math.max(nextPlayTime, context.currentTime);
+    sourceNode.start(when);
+    nextPlayTime = when + buffer.duration;
+    audio.close();
+  }
+
+/** The stream's first two packets are OpusHead / OpusTags: metadata, not
+ *  audio. Match on the packet's magic prefix, the way RFC 7845 readers do. */
+function isOpusHeaderPacket(packet: Uint8Array): boolean {
+  const head = packet.length >= 8 && packet[0] === 0x4f && packet[1] === 0x70 && packet[2] === 0x75 && packet[3] === 0x73;
+  return head && (packet[4] === 0x48 /* H */ || packet[4] === 0x54 /* T */);
+}
+
+function feedAudio(payload: Uint8Array) {
+  ensureDecoder();
+  for (const packet of demuxer.feed(payload)) {
+    if (isOpusHeaderPacket(packet)) continue;
+    decoder!.decode(
+      new EncodedAudioChunk({ type: 'key', timestamp: performance.now(), data: packet }),
+    );
+  }
+}
+
+  // -------------------------------------------------------------------------
+  // Socket lifecycle
+  // -------------------------------------------------------------------------
+
+  function fail(message: string) {
+    log.error(message);
+    setState('error');
+    options.onError?.(message);
+  }
+
+  function handleSocketMessage(event: MessageEvent) {
+    const data = event.data;
+    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data as ArrayBufferLike);
+    if (bytes.length === 0) return;
+    const kind = bytes[0]!;
+    const payload = bytes.subarray(1);
+    switch (kind) {
+      case HARU_WS_KIND_HANDSHAKE:
+        if (!handshakeDone) {
+          handshakeDone = true;
+          setState('listening');
+          flushPreHandshake();
+          if (!startSettled) {
+            startSettled = true;
+            startResolve?.();
+          }
+        } else {
+          // A second handshake: the server ended the conversation (its own
+          // closing marker per the live tests' drain loop).
+          finishClose();
+        }
+        break;
+      case HARU_WS_KIND_AUDIO:
+        feedAudio(payload);
+        break;
+      case HARU_WS_KIND_TEXT: {
+        const text = new TextDecoder().decode(payload).trim();
+        if (text.startsWith('[error]')) {
+          fail(text);
+        } else if (text) {
+          lastTranscriptAt = performance.now();
+          options.onTranscript?.(text);
+        }
+        break;
+      }
+      case HARU_WS_KIND_PING:
+        break;
+      default:
+        log.debug(`Unknown Haru message kind 0x${kind.toString(16)} (${bytesToBase64Preview(bytes)})`);
+    }
+  }
+
+  function finishClose() {
+    stopDrain();
+    encoder?.close();
+    encoder = null;
+    decoder?.close();
+    decoder = null;
+    muxer = null;
+    setState('closed');
+    stopResolve?.();
+  }
+
+  function teardownCapture() {
+    processor?.disconnect();
+    processor = null;
+    source?.disconnect();
+    source = null;
+    for (const track of stream?.getTracks() ?? []) track.stop();
+    stream = null;
+    void captureContext?.close().catch(() => undefined);
+    captureContext = null;
+  }
+
+  function stopDrain() {
+    if (drainTimer) clearInterval(drainTimer);
+    drainTimer = null;
+  }
+
+  let startSettled = false;
+  let startResolve: (() => void) | null = null;
+  let stopResolve: (() => void) | null = null;
+
+  return {
+    state: () => currentState,
+
+    start() {
+      if (startPromise) return startPromise;
+      startPromise = new Promise<void>((resolve, reject) => {
+        startResolve = resolve;
+        const settleStart = (fn: () => void) => {
+          if (startSettled) return;
+          startSettled = true;
+          fn();
+        };
+        setState('connecting');
+        socket = new WebSocket(options.chatUrl);
+        socket.binaryType = 'arraybuffer';
+        socket.onmessage = handleSocketMessage;
+        socket.onerror = () => {
+          if (currentState !== 'listening') {
+            fail('The Haru voice connection failed to open.');
+            settleStart(() => reject(new Error('socket error')));
+          }
+        };
+        socket.onclose = () => {
+          finishClose();
+          settleStart(() => reject(new Error('The voice connection closed before the handshake.')));
+        };
+        void (async () => {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            });
+            captureContext = new AudioContext({ sampleRate: HARU_CAPTURE_SAMPLE_RATE });
+            source = captureContext.createMediaStreamSource(stream);
+            processor = captureContext.createScriptProcessor(4096, 1, 1);
+            processor.onaudioprocess = (event) => pumpMicrophone(event.inputBuffer.getChannelData(0));
+            source.connect(processor);
+            processor.connect(captureContext.destination);
+          } catch (error) {
+            fail(`Microphone: ${error instanceof Error ? error.message : String(error)}`);
+            settleStart(() => reject(error instanceof Error ? error : new Error(String(error))));
+          }
+        })();
+      });
+      return startPromise;
+    },
+
+    stop() {
+      // Resolves via `finishClose()` when the socket finally closes; a stop
+      // on an already-closed session resolves immediately.
+      if (currentState === 'closed') return Promise.resolve();
+      if (stopPromise) return stopPromise;
+      stopPromise = new Promise<void>((resolve) => {
+        stopResolve = resolve;
+      });
+      stopped = true;
+      teardownCapture();
+      setState('draining');
+      lastTranscriptAt = performance.now();
+      // Keep the socket open and keep reading until the model's voice has
+      // gone quiet, mirroring the live tests' silent-tail drain. The uplink
+      // simply stops; Haru's server closes an idle conversation on its own
+      // receive timeout, and a second handshake ends our drain.
+      drainTimer = setInterval(() => {
+        if (performance.now() - lastTranscriptAt > DRAIN_QUIET_SECONDS * 1000) {
+          socket?.close();
+        }
+      }, 500);
+      return stopPromise;
+    },
+  };
+}

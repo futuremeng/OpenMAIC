@@ -949,7 +949,13 @@
         "expand": "Déplier",
         "collapse": "Replier",
         "greetHint": "Touchez pour dire bonjour",
-        "label": "La scène"
+        "label": "La scène",
+        "voiceStart": "Pratique vocale",
+        "voiceStop": "Arrêter la pratique vocale",
+        "voiceConnecting": "Connexion…",
+        "voiceListening": "J’écoute — à vous.",
+        "voiceDraining": "Finalisation — la laisser finir…",
+        "voiceTooLong": "Les paramètres du personnage sont trop longs : raccourcissez la persona dans les paramètres et réessayez."
       },
       "milestoneCard": {
         "title": "Bilan d’étape",

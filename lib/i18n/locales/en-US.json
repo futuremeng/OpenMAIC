@@ -949,7 +949,13 @@
         "expand": "Expand",
         "collapse": "Collapse",
         "greetHint": "Tap to say hi",
-        "label": "The scene"
+        "label": "The scene",
+        "voiceStart": "Voice practice",
+        "voiceStop": "Stop voice practice",
+        "voiceConnecting": "Connecting…",
+        "voiceListening": "Listening — go ahead.",
+        "voiceDraining": "Wrapping up — letting her finish…",
+        "voiceTooLong": "The character settings are too long: trim the persona in Character settings and retry."
       },
       "milestoneCard": {
         "title": "Milestone Review",

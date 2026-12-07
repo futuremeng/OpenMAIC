@@ -949,7 +949,13 @@
         "expand": "Vergrößern",
         "collapse": "Einklappen",
         "greetHint": "Tippe, um Hallo zu sagen",
-        "label": "Die Szene"
+        "label": "Die Szene",
+        "voiceStart": "Sprachpractice",
+        "voiceStop": "Sprachpractice beenden",
+        "voiceConnecting": "Verbindung…",
+        "voiceListening": "Ich höche zu — rede weiter.",
+        "voiceDraining": "Abschluss — sie ausreden lassen…",
+        "voiceTooLong": "Die Charaktereinstellungen sind zu lang: persone im Einstellungen kürzen und erneut versuchen."
       },
       "milestoneCard": {
         "title": "Meilenstein-Rückblick",

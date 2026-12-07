@@ -949,7 +949,13 @@
         "expand": "展开",
         "collapse": "收起",
         "greetHint": "点一下打个招呼",
-        "label": "场景"
+        "label": "场景",
+        "voiceStart": "语音对练",
+        "voiceStop": "停止语音对练",
+        "voiceConnecting": "正在连接…",
+        "voiceListening": "在听——请开口。",
+        "voiceDraining": "收尾中——等她说完…",
+        "voiceTooLong": "角色设定太长了：请在角色设置里精简人设后重试。"
       },
       "milestoneCard": {
         "title": "阶段测评",

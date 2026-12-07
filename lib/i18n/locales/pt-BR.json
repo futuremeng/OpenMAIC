@@ -949,7 +949,13 @@
         "expand": "Expandir",
         "collapse": "Recolher",
         "greetHint": "Toque para cumprimentar",
-        "label": "A cena"
+        "label": "A cena",
+        "voiceStart": "Prática de voz",
+        "voiceStop": "Parar a prática de voz",
+        "voiceConnecting": "Conectando…",
+        "voiceListening": "Ouvindo — pode falar.",
+        "voiceDraining": "Finalizando — deixando-a terminar…",
+        "voiceTooLong": "As configurações do personagem estão longas demais: encurte a persona nas configurações e tente de novo."
       },
       "milestoneCard": {
         "title": "Milestone Review",
