@@ -206,8 +206,11 @@ export function ScenarioStage({ project }: Props) {
 
         {/* Voice-practice session strip: live transcript while the duplex
             runs, plus the two failures the author can act on (persona too
-            long → shorten it in the settings dialog; anything else → retry). */}
-        {voiceLive && (
+            long → shorten it in the settings dialog; anything else → retry).
+            The strip outlives the session when utterances were captured: a
+            15-second silence closes the duplex, but the author may still
+            want to replay what 许洁 said. */}
+        {(voiceLive || voice.utterances.length > 0) && (
           <div className="border-b border-white/[0.07] bg-[#0c1527]/95 px-3 py-2">
             <div className="flex items-start gap-2">
               <Mic className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: accent }} aria-hidden />
