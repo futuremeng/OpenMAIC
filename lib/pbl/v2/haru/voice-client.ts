@@ -52,19 +52,24 @@ export const HARU_FRAME_SAMPLES = 960;
  *  the callback-based desktop playout, buffer scheduling needs no
  *  underrun-hold: a late packet simply starts when it lands. */
 const PLAYOUT_BUFFER_SECONDS = 0.8;
-/** Turn boundary: one uninterrupted utterance from the character lands as
- *  ONE message. Haru's text deltas are per-frame and, in practice, carry
- *  little or no punctuation, so sentence structure never splits a message —
- *  only an interruption does: a text gap of this size means 许洁 stopped
- *  (苏晚清 picked up the floor, or the room took over) and what is on
- *  screen is one finished utterance. A pause under this size is a breath
- *  inside the same speech and stays in the same message. */
-const TURN_GAP_MS = 3000;
-/** While 许洁 is silent the model keeps emitting listening frames; audio
- *  packets this far past the last text delta belong to the silence, not to
- *  her utterance, and stay out of its replay buffer (live playback is
- *  unaffected — it already happened). */
-const AUDIO_GATE_MS = 1500;
+/** Turn boundary — the floor changing hands. 许洁 is the moderator: she
+ *  pauses to let 苏晚清 think, and 苏晚清's answer interrupts her speech,
+ *  so a bare time gap splits at exactly the wrong moments. The primary
+ *  signal is therefore 苏晚清's actual voice: sustained mic energy closes
+ *  许洁's utterance the moment the learner takes the floor. The text gap
+ *  is the fallback for when 苏晚清 speaks off-mic or the echo canceller
+ *  swallows her; 6 s is past any self-prompting pause 许洁 makes alone. */
+const TURN_GAP_MS = 6000;
+/** 苏晚清 must hold speech-level energy this long to count as taking the
+ *  floor — a cough or a chair creak resets the run instead. */
+const FLOOR_TAKE_MS = 800;
+/** 许洁 must have been silent this long before 苏晚清's energy counts: her
+ *  own voice leaking past the echo canceller must not trigger the learner
+ *  taking the floor mid-sentence. */
+const FLOOR_TAKE_DELAY_MS = 1000;
+/** Rough speech level on a desk mic: speech sits well above it, room
+ *  noise below. Paired with the sustained-run rule, no calibration needed. */
+const SPEECH_RMS = 0.05;
 /** After `stop()`, keep the connection alive this long past the last
  *  transcript delta so the model can finish its sentence. */
 const DRAIN_QUIET_SECONDS = 6;
@@ -222,8 +227,28 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
     data.close();
   }
 
+  /** 苏晚清's sustained-energy run so far; any quiet chunk resets it. */
+  let floorTakeRunMs = 0;
+
   function pumpMicrophone(chunk: Float32Array) {
     if (stopped) return;
+    // 话轮信号在上行链路里:苏晚清开口 = 地板易主。持续 800 ms 的语音级
+    // 能量(中间断一下不累计)把许洁那段话关掉——主持人停下来的那一刻,
+    // 屏上那段就是一个完整的发言。她自己说话时的回声泄漏被
+    // FLOOR_TAKE_DELAY_MS 门挡住:她还在说,不算易主。
+    let energy = 0;
+    for (let i = 0; i < chunk.length; i += 1) energy += chunk[i]! * chunk[i]!;
+    const rms = Math.sqrt(energy / Math.max(1, chunk.length));
+    floorTakeRunMs = rms >= SPEECH_RMS ? floorTakeRunMs + (chunk.length / HARU_CAPTURE_SAMPLE_RATE) * 1000 : 0;
+    if (
+      pendingUtteranceText &&
+      lastUtteranceTextAt >= 0 &&
+      performance.now() - lastUtteranceTextAt >= FLOOR_TAKE_DELAY_MS &&
+      floorTakeRunMs >= FLOOR_TAKE_MS
+    ) {
+      floorTakeRunMs = 0;
+      closeUtterance();
+    }
     const merged = new Float32Array(pendingPcm.length + chunk.length);
     merged.set(pendingPcm, 0);
     merged.set(chunk, pendingPcm.length);
@@ -379,7 +404,7 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
         // spoken yet — a frame's audio rides ahead of its first text delta.
         if (
           lastUtteranceTextAt < 0 ||
-          performance.now() - lastUtteranceTextAt < AUDIO_GATE_MS
+          performance.now() - lastUtteranceTextAt < FLOOR_TAKE_DELAY_MS
         ) {
           pendingUtteranceAudio.push(payload.slice());
         }

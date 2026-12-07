@@ -111,9 +111,17 @@ class FakeAudioContext {
     return { connect() {}, disconnect() {} };
   }
   createScriptProcessor() {
-    return { onaudioprocess: null, connect() {}, disconnect() {} };
+    const node = { onaudioprocess: null as null | ((e: { inputBuffer: { getChannelData: () => Float32Array } }) => void), connect() {}, disconnect() {} };
+    processors.push(node);
+    return node;
   }
 }
+
+let processors: {
+  onaudioprocess: ((e: { inputBuffer: { getChannelData: () => Float32Array } }) => void) | null;
+  connect(): void;
+  disconnect(): void;
+}[] = [];
 
 class FakeEncodedAudioChunk {
   data: Uint8Array;
@@ -144,6 +152,7 @@ function framed(kind: number, payload: Uint8Array): ArrayBuffer {
 
 beforeEach(() => {
   sockets = [];
+  processors = [];
   decoderConfigs = [];
   decodedPackets = [];
   flushed = [];
@@ -158,6 +167,13 @@ beforeEach(() => {
   };
   g.AudioContext = FakeAudioContext;
   g.EncodedAudioChunk = FakeEncodedAudioChunk;
+  g.AudioData = class {
+    data: unknown;
+    constructor(init: unknown) {
+      this.data = init;
+    }
+    close() {}
+  };
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,
     value: {
@@ -174,6 +190,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   const g = globalThis as Record<string, unknown>;
+  delete g.AudioData;
   delete g.WebSocket;
   delete g.AudioDecoder;
   delete g.AudioEncoder;
@@ -212,7 +229,7 @@ describe('Haru voice client utterance pairing', () => {
     // 苏晚清 takes the floor: the next delta arrives past the turn gap and
     // the whole speech leaves as one message with both packets buffered.
     vi.useFakeTimers();
-    vi.advanceTimersByTime(5000);
+    vi.advanceTimersByTime(7000);
     socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('好,我接着说'));
     expect(utterances).toHaveLength(1);
     expect(utterances[0]!.text).toBe('先说说市场。这本书好在哪?');
@@ -223,16 +240,16 @@ describe('Haru voice client utterance pairing', () => {
     vi.useRealTimers();
   });
 
-  it('a breath inside the speech stays in the same message; only a 3 s gap splits', async () => {
+  it('a deliberation pause stays in the same message; only a 6 s gap splits', async () => {
     vi.useFakeTimers();
     const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
 
     socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('喂'));
-    vi.advanceTimersByTime(2000); // a long breath, still the same speech
+    vi.advanceTimersByTime(5000); // 许洁 thinking it over — same speech
     socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('听得到吗'));
     expect(utterances).toHaveLength(0);
 
-    vi.advanceTimersByTime(3000); // past the turn gap: 苏晚清 interjected
+    vi.advanceTimersByTime(6100); // past the fallback gap: 苏晚清 interjected
     socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('好'));
     expect(utterances).toHaveLength(1);
     expect(utterances[0]!.text).toBe('喂听得到吗');
@@ -256,7 +273,7 @@ describe('Haru voice client utterance pairing', () => {
     vi.advanceTimersByTime(2000);
     socket.emit(HARU_WS_KIND_AUDIO, oggPayload([Uint8Array.from([99, 99])]));
 
-    vi.advanceTimersByTime(3000);
+    vi.advanceTimersByTime(6100);
     socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('我说。'));
     expect(utterances).toHaveLength(1);
     const recovered = new (await import('@/lib/pbl/v2/haru/ogg')).HaruOggDemuxer().feed(
@@ -264,6 +281,61 @@ describe('Haru voice client utterance pairing', () => {
     );
     expect(recovered).toContainEqual(speechPacket);
     expect(recovered).not.toContainEqual(Uint8Array.from([99, 99]));
+    vi.useRealTimers();
+  });
+
+  it('苏晚清 taking the floor closes 许洁的 utterance the moment she answers', async () => {
+    vi.useFakeTimers();
+    const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
+
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('这本书好在哪?'));
+    vi.advanceTimersByTime(1200); // 许洁 has stopped; the floor is open
+
+    // 苏晚清 answers on the mic: sustained speech-level energy.
+    const chunkLen = 4096;
+    const loud = new Float32Array(chunkLen).fill(0.1);
+    const node = processors[processors.length - 1]!;
+    for (let i = 0; i < 5; i++) {
+      node.onaudioprocess?.({ inputBuffer: { getChannelData: () => loud } });
+    }
+
+    // 许洁 picks the thread back up: her question left as one message.
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('好,你接着说'));
+    expect(utterances).toHaveLength(1);
+    expect(utterances[0]!.text).toBe('这本书好在哪?');
+
+    // A cough between answers resets the run instead of triggering.
+    const quiet = new Float32Array(chunkLen); // rms 0
+    node.onaudioprocess?.({ inputBuffer: { getChannelData: () => quiet } });
+    for (let i = 0; i < 3; i++) {
+      node.onaudioprocess?.({ inputBuffer: { getChannelData: () => loud } });
+    }
+    node.onaudioprocess?.({ inputBuffer: { getChannelData: () => quiet } });
+    for (let i = 0; i < 3; i++) {
+      node.onaudioprocess?.({ inputBuffer: { getChannelData: () => loud } });
+    }
+    expect(utterances).toHaveLength(1); // ~1 s of broken energy: no new floor-take
+
+    vi.useRealTimers();
+  });
+
+  it('许洁 own speech does not trigger the floor-take (echo leak gated)', async () => {
+    vi.useFakeTimers();
+    const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
+
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('先说结论'));
+    // She is still mid-sentence (text < 1 s old): loud mic energy does not
+    // count as the learner taking the floor.
+    vi.advanceTimersByTime(300);
+    const chunkLen = 4096;
+    const loud = new Float32Array(chunkLen).fill(0.1);
+    const node = processors[processors.length - 1]!;
+    for (let i = 0; i < 6; i++) {
+      node.onaudioprocess?.({ inputBuffer: { getChannelData: () => loud } });
+    }
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('收还是不收?'));
+    expect(utterances).toHaveLength(0); // one speech, echo and all
+
     vi.useRealTimers();
   });
 
