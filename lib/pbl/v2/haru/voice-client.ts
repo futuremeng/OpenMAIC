@@ -349,6 +349,22 @@ function feedAudio(payload: Uint8Array) {
           fn();
         };
         setState('connecting');
+        // Warm the capture context INSIDE the click gesture: the prompt run
+        // takes seconds on a slow server, and by the time `getUserMedia`
+        // resolves a fresh `AudioContext` may start suspended under
+        // Chrome's autoplay policy — a suspended context never fires
+        // `onaudioprocess`, so the uplink would sit at zero frames. Created
+        // and resumed now (transient activation still valid), the context
+        // runs when the frames are needed.
+        if (!captureContext) {
+          try {
+            captureContext = new AudioContext({ sampleRate: HARU_CAPTURE_SAMPLE_RATE });
+            void captureContext.resume();
+          } catch {
+            captureContext = null;
+          }
+        }
+        const warmContext = captureContext;
         socket = new WebSocket(options.chatUrl);
         socket.binaryType = 'arraybuffer';
         socket.onmessage = handleSocketMessage;
@@ -367,12 +383,14 @@ function feedAudio(payload: Uint8Array) {
             stream = await navigator.mediaDevices.getUserMedia({
               audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
             });
-            captureContext = new AudioContext({ sampleRate: HARU_CAPTURE_SAMPLE_RATE });
-            source = captureContext.createMediaStreamSource(stream);
-            processor = captureContext.createScriptProcessor(4096, 1, 1);
+            const context = warmContext ?? new AudioContext({ sampleRate: HARU_CAPTURE_SAMPLE_RATE });
+            captureContext = context;
+            void context.resume();
+            source = context.createMediaStreamSource(stream);
+            processor = context.createScriptProcessor(4096, 1, 1);
             processor.onaudioprocess = (event) => pumpMicrophone(event.inputBuffer.getChannelData(0));
             source.connect(processor);
-            processor.connect(captureContext.destination);
+            processor.connect(context.destination);
           } catch (error) {
             fail(`Microphone: ${error instanceof Error ? error.message : String(error)}`);
             settleStart(() => reject(error instanceof Error ? error : new Error(String(error))));
