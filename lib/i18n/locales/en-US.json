@@ -952,6 +952,7 @@
         "label": "The scene",
         "voiceStart": "Voice practice",
         "voiceStop": "Stop voice practice",
+        "voiceReplay": "Replay this utterance",
         "voiceConnecting": "Connecting…",
         "voiceListening": "Listening — go ahead.",
         "voiceDraining": "Wrapping up — letting her finish…",

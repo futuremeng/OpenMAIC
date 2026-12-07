@@ -27,7 +27,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronDown, ChevronUp, Hand, Mic, MicOff, Square } from 'lucide-react';
+import { ChevronDown, ChevronUp, Hand, Mic, MicOff, RotateCcw, Square } from 'lucide-react';
 import type { PBLProjectV2 } from '@/lib/pbl/v2/types';
 import { trimmedPBLText } from '@/lib/pbl/v2/readers';
 import { useI18n } from '@/lib/hooks/use-i18n';
@@ -213,14 +213,27 @@ export function ScenarioStage({ project }: Props) {
               <Mic className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: accent }} aria-hidden />
               <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-white/80">
                 {voice.state === 'connecting' && <span className="text-white/50">{t('pbl.v2.scene.voiceConnecting')}</span>}
-                {voice.state === 'listening' && !voice.transcript.length && (
+                {voice.state === 'listening' && !voice.utterances.length && (
                   <span className="text-white/50">{t('pbl.v2.scene.voiceListening')}</span>
                 )}
                 {voice.state === 'draining' && (
                   <span className="text-white/50">{t('pbl.v2.scene.voiceDraining')}</span>
                 )}
-                {voice.transcript.map((piece, index) => (
-                  <span key={index} className="block">…{piece}</span>
+                {voice.utterances.map((utterance, index) => (
+                  <span key={index} className="flex items-start gap-1.5">
+                    <span className="min-w-0 flex-1">…{utterance.text}</span>
+                    {utterance.audio.byteLength > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => voice.replay(utterance)}
+                        title={t('pbl.v2.scene.voiceReplay')}
+                        aria-label={t('pbl.v2.scene.voiceReplay')}
+                        className="mt-0.5 shrink-0 rounded p-0.5 text-white/50 transition-colors hover:bg-white/10 hover:text-white/90"
+                      >
+                        <RotateCcw className="h-3 w-3" aria-hidden />
+                      </button>
+                    )}
+                  </span>
                 ))}
                 {voice.tooLong && (
                   <span className="block text-amber-300/90">{t('pbl.v2.scene.voiceTooLong')}</span>

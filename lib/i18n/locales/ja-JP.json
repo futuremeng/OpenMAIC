@@ -952,6 +952,7 @@
         "label": "シーン",
         "voiceStart": "音声ロールプレイ",
         "voiceStop": "音声ロールプレイを終了",
+        "voiceReplay": "この発話を再生",
         "voiceConnecting": "接続中…",
         "voiceListening": "聞いています——話し始めてください。",
         "voiceDraining": "仕上げ中——话说り終わるまでお待ちください…",

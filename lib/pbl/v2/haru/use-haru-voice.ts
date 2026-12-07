@@ -21,7 +21,7 @@ import { createLogger } from '@/lib/logger';
 
 import type { PBLProjectV2 } from '../types';
 import { trimmedPBLText } from '../readers';
-import { createHaruVoiceClient, type HaruVoiceClient, type HaruVoiceState } from './voice-client';
+import { createHaruVoiceClient, type HaruVoiceClient, type HaruVoiceState, type HaruUtterance } from './voice-client';
 
 const log = createLogger('PBL v2 Haru Voice Hook');
 
@@ -68,8 +68,9 @@ function currentBeatObjective(project: PBLProjectV2): string | undefined {
 
 export interface HaruVoiceSession {
   state: HaruVoiceState;
-  /** Model transcript pieces, in order — shown as the scene's live captions. */
-  transcript: string[];
+  /** Model turns in order — each the transcript plus its buffered audio,
+   *  shown as the scene's live captions with a per-utterance replay. */
+  utterances: HaruUtterance[];
   /** The last failure, human-readable, or null. */
   error: string | null;
   /** True when Haru rejected the rendered card for length (422): the UI's cue
@@ -77,11 +78,14 @@ export interface HaruVoiceSession {
   tooLong: boolean;
   start: (project: PBLProjectV2) => Promise<void>;
   stop: () => Promise<void>;
+  /** Replay one buffered utterance's audio; a no-op when it arrived
+   *  text-only or the client is gone. */
+  replay: (utterance: HaruUtterance) => void;
 }
 
 export function useHaruVoice(): HaruVoiceSession {
   const [state, setState] = useState<HaruVoiceState>('idle');
-  const [transcript, setTranscript] = useState<string[]>([]);
+  const [utterances, setUtterances] = useState<HaruUtterance[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [tooLong, setTooLong] = useState(false);
   const clientRef = useRef<HaruVoiceClient | null>(null);
@@ -102,7 +106,7 @@ export function useHaruVoice(): HaruVoiceSession {
     // A start replaces any live session.
     await clientRef.current?.stop().catch(() => undefined);
     clientRef.current = null;
-    setTranscript([]);
+    setUtterances([]);
     setError(null);
     setTooLong(false);
 
@@ -147,8 +151,8 @@ export function useHaruVoice(): HaruVoiceSession {
       onStateChange: (next) => {
         if (mountedRef.current) setState(next);
       },
-      onTranscript: (text) => {
-        if (mountedRef.current) setTranscript((prev) => [...prev, text]);
+      onUtterance: (utterance) => {
+        if (mountedRef.current) setUtterances((prev) => [...prev, utterance]);
       },
       onError: (message) => {
         log.warn(message);
@@ -167,5 +171,9 @@ export function useHaruVoice(): HaruVoiceSession {
     await clientRef.current?.stop();
   }, []);
 
-  return { state, transcript, error, tooLong, start, stop };
+  const replay = useCallback((utterance: HaruUtterance) => {
+    clientRef.current?.replay(utterance.audio);
+  }, []);
+
+  return { state, utterances, error, tooLong, start, stop, replay };
 }

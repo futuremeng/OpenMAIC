@@ -952,6 +952,7 @@
         "label": "La scène",
         "voiceStart": "Pratique vocale",
         "voiceStop": "Arrêter la pratique vocale",
+        "voiceReplay": "Réécouter cet énoncé",
         "voiceConnecting": "Connexion…",
         "voiceListening": "J’écoute — à vous.",
         "voiceDraining": "Finalisation — la laisser finir…",

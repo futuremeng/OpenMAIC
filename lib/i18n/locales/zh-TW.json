@@ -952,6 +952,7 @@
         "label": "場景",
         "voiceStart": "語音對練",
         "voiceStop": "停止語音對練",
+        "voiceReplay": "重播這句話",
         "voiceConnecting": "正在連線…",
         "voiceListening": "在聽——請開口。",
         "voiceDraining": "收尾中——等她說完…",

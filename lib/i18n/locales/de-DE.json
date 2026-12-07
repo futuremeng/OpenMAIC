@@ -952,6 +952,7 @@
         "label": "Die Szene",
         "voiceStart": "Sprachpractice",
         "voiceStop": "Sprachpractice beenden",
+        "voiceReplay": "Diese Äußerung wiederholen",
         "voiceConnecting": "Verbindung…",
         "voiceListening": "Ich höche zu — rede weiter.",
         "voiceDraining": "Abschluss — sie ausreden lassen…",

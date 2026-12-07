@@ -952,6 +952,7 @@
         "label": "Tình huống",
         "voiceStart": "Luyện nói",
         "voiceStop": "Dừng luyện nói",
+        "voiceReplay": "Phát lại câu này",
         "voiceConnecting": "Đang kết nối…",
         "voiceListening": "Đang nghe — cứ nói.",
         "voiceDraining": "Đang kết thúc — để cô ấy nói nốt…",

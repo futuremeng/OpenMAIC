@@ -64,7 +64,20 @@ export interface HaruVoiceClientOptions {
   onStateChange?: (state: HaruVoiceState) => void;
   /** Model transcript deltas, one socket text message each. */
   onTranscript?: (text: string) => void;
+  /** A finished model turn: its transcript text plus every downlink audio
+   *  packet that arrived while it was being spoken, so the UI can offer a
+   *  replay of exactly that utterance. The server sends a turn's audio
+   *  before its text, so the packets accumulate until the text closes it. */
+  onUtterance?: (utterance: HaruUtterance) => void;
   onError?: (message: string) => void;
+}
+
+/** One model turn, buffered for replay: the wire's Ogg pages verbatim
+ *  (already-decodable on their own, header packets included) plus the
+ *  turn's transcript. Empty `audio` means the turn arrived text-only. */
+export interface HaruUtterance {
+  text: string;
+  audio: Uint8Array;
 }
 
 export interface HaruVoiceClient {
@@ -73,6 +86,9 @@ export interface HaruVoiceClient {
   start(): Promise<void>;
   /** Stop capturing, keep draining until the model goes quiet, then close. */
   stop(): Promise<void>;
+  /** Play one buffered utterance's audio again, queued behind anything the
+   *  live session is still playing. No-op for a text-only utterance. */
+  replay(audio: Uint8Array): void;
   state(): HaruVoiceState;
 }
 
@@ -99,6 +115,11 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
   let stopped = false;
   let startPromise: Promise<void> | null = null;
   let stopPromise: Promise<void> | null = null;
+
+  /** Downlink audio packets accumulated for the turn being spoken; the next
+   *  transcript text closes the turn and is handed to `onUtterance` with
+   *  exactly these packets, so a replay re-voices that turn alone. */
+  let pendingUtteranceAudio: Uint8Array[] = [];
 
   /** Mic frames buffered until the handshake arrives — the server sends it
    *  immediately on connect, so the buffer is milliseconds, never seconds. */
@@ -253,6 +274,33 @@ function feedAudio(payload: Uint8Array) {
   }
 }
 
+/** Replay a buffered utterance: a fresh demuxer + decoder over the same wire
+ *  bytes, scheduled on the live playback context behind whatever is still
+ *  playing (`playDecoded` queues on `nextPlayTime`). The utterance's packets
+ *  are the verbatim wire pages, so no re-muxing is needed — the header
+ *  packets are simply skipped again. */
+function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
+  if (audio.byteLength === 0) return;
+  void context.resume();
+  const replayDemuxer = new HaruOggDemuxer();
+  const replayDecoder = new AudioDecoder({
+    output: (decoded) => playDecoded(decoded),
+    error: (error) => log.warn(`Opus replay decoder: ${error.message}`),
+  });
+  replayDecoder.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
+  try {
+    for (const packet of replayDemuxer.feed(audio)) {
+      if (isOpusHeaderPacket(packet)) continue;
+      replayDecoder.decode(
+        new EncodedAudioChunk({ type: 'key', timestamp: performance.now(), data: packet }),
+      );
+    }
+    void replayDecoder.flush().then(() => replayDecoder.close()).catch(() => replayDecoder.close());
+  } catch {
+    replayDecoder.close();
+  }
+}
+
   // -------------------------------------------------------------------------
   // Socket lifecycle
   // -------------------------------------------------------------------------
@@ -287,6 +335,7 @@ function feedAudio(payload: Uint8Array) {
         break;
       case HARU_WS_KIND_AUDIO:
         feedAudio(payload);
+        pendingUtteranceAudio.push(payload.slice());
         break;
       case HARU_WS_KIND_TEXT: {
         const text = new TextDecoder().decode(payload).trim();
@@ -295,6 +344,19 @@ function feedAudio(payload: Uint8Array) {
         } else if (text) {
           lastTranscriptAt = performance.now();
           options.onTranscript?.(text);
+          // The turn's text is its closing marker: hand the accumulated
+          // audio + text to the replay buffer and start a fresh bucket.
+          if (options.onUtterance) {
+            const total = pendingUtteranceAudio.reduce((sum, part) => sum + part.byteLength, 0);
+            const audio = new Uint8Array(total);
+            let offset = 0;
+            for (const part of pendingUtteranceAudio) {
+              audio.set(part, offset);
+              offset += part.byteLength;
+            }
+            options.onUtterance({ text, audio });
+          }
+          pendingUtteranceAudio = [];
         }
         break;
       }
@@ -307,6 +369,7 @@ function feedAudio(payload: Uint8Array) {
 
   function finishClose() {
     stopDrain();
+    pendingUtteranceAudio = [];
     encoder?.close();
     encoder = null;
     decoder?.close();
@@ -338,6 +401,11 @@ function feedAudio(payload: Uint8Array) {
 
   return {
     state: () => currentState,
+
+    replay(audio: Uint8Array) {
+      if (audio.byteLength === 0) return;
+      replayUtteranceAudio(audio, ensurePlaybackContext());
+    },
 
     start() {
       if (startPromise) return startPromise;
