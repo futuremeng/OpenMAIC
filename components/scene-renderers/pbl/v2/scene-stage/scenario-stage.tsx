@@ -34,12 +34,7 @@ import { useI18n } from '@/lib/hooks/use-i18n';
 import { cn } from '@/lib/utils/cn';
 import { PBL_SIMULATOR_AGENT_ID } from '@/lib/pbl/v2/operations/kernel/progress';
 import { useHaruVoice, useHaruVoiceAvailability } from '@/lib/pbl/v2/haru/use-haru-voice';
-import {
-  appendLearnerUtterances,
-  appendVoiceUtterances,
-  polishLearnerMessage,
-  rememberUtteranceAudio,
-} from '@/lib/pbl/v2/haru/voice-utterances';
+import { useLiveVoiceThread } from '@/lib/pbl/v2/haru/use-live-voice-thread';
 import { SceneBackdrop } from './scene-backdrop';
 import { sanitizeSceneVisual } from './scene-types';
 
@@ -112,63 +107,9 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
   const voiceLive =
     voice.state === 'connecting' || voice.state === 'listening' || voice.state === 'draining';
 
-  // 实时模式的发言以原有消息形态落进对话框:每一段新捕获的话轮上架音频、
-  // 折进 simulator 线程一次,之后完全走时间线的既有渲染。已上架的 id 记在
-  // ref 里,重渲染/重挂载不会双写。
-  const shelvedRef = useRef(new Set<string>());
-  useEffect(() => {
-    if (!onProjectChange) return;
-    const fresh = voice.utterances.filter((u) => !shelvedRef.current.has(u.id));
-    if (fresh.length === 0) return;
-    for (const u of fresh) {
-      shelvedRef.current.add(u.id);
-      rememberUtteranceAudio(u.id, u.audio, u.durationMs);
-    }
-    onProjectChange(appendVoiceUtterances(project, fresh));
-    // `project` deliberately stays out of the dep array: appending reads the
-    // latest project at call time, and re-running on every project change
-    // would re-append the same shelf entries after a reload restores them.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voice.utterances, onProjectChange]);
-
-  // 实时模式的学员一侧:苏晚清的闭合话轮(浏览器 ASR 转写)以普通
-  // `user` 消息落进同一条线程。整理后落条,书面版异步补——气泡先显示
-  // 与录音一致的 ASR 原文,整理回来后才多一个「书面整理」展开。
-  const projectRef = useRef(project);
-  projectRef.current = project;
-  const learnerShelvedRef = useRef(new Set<string>());
-  const polishLearnerUtterance = useCallback(
-    async (utteranceId: string, verbatim: string) => {
-      try {
-        const response = await fetch('/api/pbl/v2/polish', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: verbatim }),
-        });
-        if (!response.ok || !onProjectChange) return;
-        const body = (await response.json().catch(() => null)) as { text?: unknown } | null;
-        if (typeof body?.text !== 'string' || !onProjectChange) return;
-        // 整理回来时可能已过了几秒——许洁又说了几句。读 projectRef 拿
-        // 最新 project,而不是闭包里那份陈的。
-        onProjectChange(polishLearnerMessage(projectRef.current, utteranceId, body.text));
-      } catch {
-        /* 整理失败只是少一个书面版按钮,原文仍在 */
-      }
-    },
-    [onProjectChange],
-  );
-  useEffect(() => {
-    if (!onProjectChange) return;
-    const fresh = voice.learnerUtterances.filter((u) => !learnerShelvedRef.current.has(u.id));
-    if (fresh.length === 0) return;
-    for (const u of fresh) {
-      learnerShelvedRef.current.add(u.id);
-      rememberUtteranceAudio(u.id, u.audio, u.durationMs); // 空音频 no-op;上行缓存到位才有声
-    }
-    onProjectChange(appendLearnerUtterances(project, fresh));
-    for (const u of fresh) void polishLearnerUtterance(u.id, u.text);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voice.learnerUtterances, onProjectChange]);
+  // 实时模式的两条话轮流(许洁 / 苏晚清)折进 simulator 线程——折条、
+  // 上架、异步整理全在 hook 里,这里只付一行调用。
+  useLiveVoiceThread(voice, project, onProjectChange);
 
   const voiceFailure = voice.error || voice.tooLong;
 
