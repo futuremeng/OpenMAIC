@@ -45,8 +45,13 @@ export const HARU_FRAME_SAMPLES = 960;
 
 /** Model frames arrive in 133 ms bursts at 48 kHz granules; playback holds
  *  this much buffered audio before starting, so a jittery decode gap does
- *  not chop the voice. */
-const PLAYOUT_BUFFER_SECONDS = 0.2;
+ *  not chop the voice. 0.8 s ≈ 6 frames is the measured figure from Haru's
+ *  desktop client (`haru_client.py`'s PLAYOUT_PREBUFFER_FRAMES) against this
+ *  same server: the output rate is pinned to ~1.0x, so the buffer is the
+ *  only absorber of step spikes (worst ~200 ms) plus Wi-Fi jitter. Unlike
+ *  the callback-based desktop playout, buffer scheduling needs no
+ *  underrun-hold: a late packet simply starts when it lands. */
+const PLAYOUT_BUFFER_SECONDS = 0.8;
 /** After `stop()`, keep the connection alive this long past the last
  *  transcript delta so the model can finish its sentence. */
 const DRAIN_QUIET_SECONDS = 6;
