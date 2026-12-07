@@ -224,7 +224,7 @@ export function ScenarioStage({ project }: Props) {
                 )}
                 {voice.utterances.map((utterance, index) => (
                   <span key={index} className="flex items-start gap-1.5">
-                    <span className="min-w-0 flex-1">…{utterance.text}</span>
+                    <span className="min-w-0 flex-1">{utterance.text}</span>
                     {utterance.audio.byteLength > 0 && (
                       <button
                         type="button"

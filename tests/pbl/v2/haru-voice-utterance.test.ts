@@ -194,18 +194,23 @@ async function startedClient(options: Parameters<typeof createHaruVoiceClient>[0
 }
 
 describe('Haru voice client utterance pairing', () => {
-  it('closes a turn on its transcript with exactly the packets it accumulated', async () => {
+  it('joins per-frame text deltas into caption segments, closing on sentence end', async () => {
     const packetA = Uint8Array.from([10, 20, 30]);
     const packetB = Uint8Array.from([40, 50]);
     const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
 
-    // The server sends a turn's audio first, its text last.
+    // Haru's text is a per-frame delta stream; a segment closes only when
+    // the joined text ends on sentence-ending punctuation.
     socket.emit(HARU_WS_KIND_AUDIO, oggPayload([packetA]));
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('先说说'));
+    expect(utterances).toHaveLength(0);
     socket.emit(HARU_WS_KIND_AUDIO, oggPayload([packetB]));
-    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('选题报告先放一放。'));
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('市场——')); 
+    expect(utterances).toHaveLength(0);
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('这本书好在哪?'));
 
     expect(utterances).toHaveLength(1);
-    expect(utterances[0]!.text).toBe('选题报告先放一放。');
+    expect(utterances[0]!.text).toBe('先说说市场——这本书好在哪?');
     // The buffered audio is the verbatim wire bytes: replayable as-is.
     // Two muxer runs were concatenated, so both header pairs ride along.
     const demuxed = new (await import('@/lib/pbl/v2/haru/ogg')).HaruOggDemuxer();
@@ -213,10 +218,28 @@ describe('Haru voice client utterance pairing', () => {
     expect(recovered).toContainEqual(packetA);
     expect(recovered).toContainEqual(packetB);
 
-    // A text-only turn: empty audio, no replay offered.
-    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('接着说。'));
+    // A following sentence closes its own segment; no audio arrived for it.
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('别急。'));
     expect(utterances).toHaveLength(2);
+    expect(utterances[1]!.text).toBe('别急。');
     expect(utterances[1]!.audio.byteLength).toBe(0);
+  });
+
+  it('flushes a sentence still in flight when the session closes', async () => {
+    const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
+    socket.emit(HARU_WS_KIND_AUDIO, oggPayload([Uint8Array.from([9, 9])]));
+    socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('我再想想——'));
+    expect(utterances).toHaveLength(0);
+
+    // The server's closing marker triggers finishClose: the partial
+    // sentence leaves with its audio rather than vanishing.
+    socket.emit(HARU_WS_KIND_HANDSHAKE);
+    expect(utterances).toHaveLength(1);
+    expect(utterances[0]!.text).toBe('我再想想——');
+    const recovered = new (await import('@/lib/pbl/v2/haru/ogg')).HaruOggDemuxer().feed(
+      utterances[0]!.audio,
+    );
+    expect(recovered).toContainEqual(Uint8Array.from([9, 9]));
   });
 
   it('replay feeds a buffered utterance through its own decoder', async () => {

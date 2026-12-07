@@ -52,6 +52,10 @@ export const HARU_FRAME_SAMPLES = 960;
  *  the callback-based desktop playout, buffer scheduling needs no
  *  underrun-hold: a late packet simply starts when it lands. */
 const PLAYOUT_BUFFER_SECONDS = 0.8;
+/** Caption-segment boundary: Haru's text deltas are per-frame, so a segment
+ *  ends when its joined text ends on a sentence terminator — zh, en, and
+ *  the ellipsis case included. */
+const SENTENCE_END_RE = /[。！？!?…][」』」”’)?！。]*$/;
 /** After `stop()`, keep the connection alive this long past the last
  *  transcript delta so the model can finish its sentence. */
 const DRAIN_QUIET_SECONDS = 6;
@@ -116,10 +120,30 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
   let startPromise: Promise<void> | null = null;
   let stopPromise: Promise<void> | null = null;
 
-  /** Downlink audio packets accumulated for the turn being spoken; the next
-   *  transcript text closes the turn and is handed to `onUtterance` with
-   *  exactly these packets, so a replay re-voices that turn alone. */
+  /** Downlink audio packets accumulated for the caption segment being
+   *  spoken. Haru streams text as per-frame deltas, not turns: a segment
+   *  closes on sentence-ending punctuation, and `onUtterance` then receives
+   *  the joined text plus exactly the packets spoken while it was being
+   *  said — a replay re-voices that whole segment. */
   let pendingUtteranceAudio: Uint8Array[] = [];
+  let pendingUtteranceText = '';
+
+  function closeUtterance() {
+    if (!pendingUtteranceText) {
+      pendingUtteranceAudio = [];
+      return;
+    }
+    const total = pendingUtteranceAudio.reduce((sum, part) => sum + part.byteLength, 0);
+    const audio = new Uint8Array(total);
+    let offset = 0;
+    for (const part of pendingUtteranceAudio) {
+      audio.set(part, offset);
+      offset += part.byteLength;
+    }
+    options.onUtterance?.({ text: pendingUtteranceText, audio });
+    pendingUtteranceAudio = [];
+    pendingUtteranceText = '';
+  }
 
   /** Mic frames buffered until the handshake arrives — the server sends it
    *  immediately on connect, so the buffer is milliseconds, never seconds. */
@@ -344,19 +368,10 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
         } else if (text) {
           lastTranscriptAt = performance.now();
           options.onTranscript?.(text);
-          // The turn's text is its closing marker: hand the accumulated
-          // audio + text to the replay buffer and start a fresh bucket.
-          if (options.onUtterance) {
-            const total = pendingUtteranceAudio.reduce((sum, part) => sum + part.byteLength, 0);
-            const audio = new Uint8Array(total);
-            let offset = 0;
-            for (const part of pendingUtteranceAudio) {
-              audio.set(part, offset);
-              offset += part.byteLength;
-            }
-            options.onUtterance({ text, audio });
-          }
-          pendingUtteranceAudio = [];
+          // A sentence end closes the caption segment: joined text plus
+          // every packet spoken for it leaves for replay.
+          pendingUtteranceText += text;
+          if (SENTENCE_END_RE.test(pendingUtteranceText.trimEnd())) closeUtterance();
         }
         break;
       }
@@ -369,7 +384,9 @@ function replayUtteranceAudio(audio: Uint8Array, context: AudioContext) {
 
   function finishClose() {
     stopDrain();
-    pendingUtteranceAudio = [];
+    // A sentence still in flight when the session ends leaves with it,
+    // rather than vanishing from the caption strip.
+    closeUtterance();
     encoder?.close();
     encoder = null;
     decoder?.close();
