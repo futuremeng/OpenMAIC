@@ -34,6 +34,17 @@ vi.mock('@/lib/pbl/v2/api/sse', () => ({
   },
 }));
 vi.mock('@/lib/pbl/v2/api/locale', () => ({ applyRequestLocaleToProject: () => {} }));
+// The distill route's card validation is covered by the package's own tests;
+// here only the authorized-path success shape matters, so the stub reaches the
+// provider marker and returns a minimal valid card instead of running the real
+// pipeline against the canned `{"score":1,...}` callLLM response.
+vi.mock('@/lib/pbl/v2/distill-character', async (original) => ({
+  ...(await original<typeof import('@/lib/pbl/v2/distill-character')>()),
+  distillCharacter: async () => {
+    mocks.upstream();
+    return { character: { name: 'Test Host', persona: 'p', situation: 's' } };
+  },
+}));
 vi.mock('@/lib/server/media/image-registry', async (original) => ({
   ...(await original<typeof import('@/lib/server/media/image-registry')>()),
   generateImage: async () => {
@@ -253,6 +264,15 @@ const ROUTES: RouteCase[] = [
       );
     },
   })),
+  {
+    path: 'pbl/v2/character-distill',
+    invoke: async () =>
+      (await import('@/app/api/pbl/v2/character-distill/route')).POST(
+        request('/api/pbl/v2/character-distill', {
+          sourceMaterial: 'A brief bio of a real host.',
+        }),
+      ),
+  },
   {
     path: 'quiz-grade',
     invoke: async () =>

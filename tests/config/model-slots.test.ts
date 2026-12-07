@@ -32,6 +32,7 @@ const EXPECTED_STAGE_SLOTS: Record<LlmStage, SlotId> = {
   'pbl-v2-runtime:open-task': 'classroom',
   'pbl-v2-runtime:evaluate': 'classroom',
   'pbl-v2-runtime:simulator': 'classroom',
+  'pbl-v2-runtime:character-distill': 'classroom',
   'chat-adapter': 'classroom',
   'web-search-query-rewrite': 'course.research',
   'maic-agent-driver': 'agent',

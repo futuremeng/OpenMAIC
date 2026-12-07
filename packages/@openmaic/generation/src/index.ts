@@ -41,6 +41,8 @@ export { postProcessInteractiveHtml } from './interactive-post-processor.js';
 export { generatePBLV2ProjectSingleCall } from './pbl/planner-single-call.js';
 export type { PlannerSingleCallFn } from './pbl/planner-single-call.js';
 export type { PBLPlannerV2Input, PriorQuizResult } from './pbl/types.js';
+export { distillCharacter, CharacterDistillError } from './pbl/distill-character.js';
+export type { CharacterDistillInput, CharacterDistillResult } from './pbl/distill-character.js';
 export {
   MAX_SYNTHESIS_STAGES,
   PlannerV2Error,

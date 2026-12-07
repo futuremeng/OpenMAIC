@@ -3,8 +3,8 @@
  *
  * 一个站点旋钮可以对应多个服务端运行时 stage：课堂互动承诺覆盖多智能体
  * 对话（chat-adapter）、测验批改（quiz-grade）与 PBL 运行时（pbl-v2-runtime，
- * 其 `:instructor` / `:open-task` / `:evaluate` / `:simulator` 复合子键经
- * getUserStageRoute 的冒号父级回溯继承基键）。覆盖该站点时必须把整组键
+ * 其 `:instructor` / `:open-task` / `:evaluate` / `:simulator` /
+ * `:character-distill` 复合子键经 getUserStageRoute 的冒号父级回溯继承基键）。覆盖该站点时必须把整组键
  * 一起写、恢复跟随时一起清——只写其中一个键会让其余运行时 stage 静默回落
  * 主线模型（PR #1644 review 报告的 P0：课堂互动覆盖对 quiz-grade 与
  * pbl-v2-runtime:instructor 不生效）。

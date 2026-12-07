@@ -7,6 +7,7 @@ import type { SnippetId } from '@openmaic/generation';
 
 const PACKAGE_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const PBL_PROMPT_FILES = [
+  'character-distill-system.md',
   'planner-system.md',
   'planner-scenario-single-call-system.md',
   'planner-single-call-system.md',

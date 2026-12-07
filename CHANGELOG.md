@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Features
+
+- PBL v2: character-settings distillation — `POST /api/pbl/v2/character-distill` takes pasted source material about a real person (with optional scenario context, an existing card to refine, and scene beats) and returns the role-play character card the runtime voices (`name`/`persona`/`situation`, optional `boundaries`/`openingLine`), 3–5 style-exemplar `sampleLines`, and private per-beat `beatObjectives`, deterministically validated before acceptance. `@openmaic/generation` 0.3.37 exports `distillCharacter` and `CharacterDistillError`.
+
 ## [1.6.1] - 2026-12-04
 
 1.6.1 brings **workbench file attachments with thumbnails, context-limit new-chat recovery, per-model video option validation for Seedance and Kling, and classroom/runtime stability fixes**, alongside GLM-5.4 and MiniMax Flash effort controls and the removal of retired image models from built-in catalogs.

@@ -131,6 +131,7 @@ export const LLM_STAGES = [
   'pbl-v2-runtime:open-task',
   'pbl-v2-runtime:evaluate',
   'pbl-v2-runtime:simulator',
+  'pbl-v2-runtime:character-distill',
   'chat-adapter',
   'web-search-query-rewrite',
   'maic-agent-driver',
