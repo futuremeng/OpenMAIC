@@ -261,10 +261,11 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}) {
             if (!isCurrentSession(session)) return;
             setIsProcessing(false);
             setIsStarting(false);
-            // `no-speech` 是例行事件(按了麦没说话),不是故障——
-            // 错误级日志会让 dev 覆盖层弹红框吓到用户;只对真故障报 error。
-            if (event.error === 'no-speech') {
-              log.info('Speech recognition: no speech detected');
+            // `no-speech` 是例行事件(按了麦没说话),`aborted` 是自己
+            // stop 的回声——都不是故障,错误级日志会让 dev 覆盖层
+            // 弹红框吓到用户;只对真故障报 error。
+            if (event.error === 'no-speech' || event.error === 'aborted') {
+              log.info('Speech recognition:', event.error);
             } else {
               log.error('Speech recognition error:', event.error);
             }

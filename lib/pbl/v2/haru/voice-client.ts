@@ -148,7 +148,7 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
   let socket: WebSocket | null = null;
   let captureContext: AudioContext | null = null;
   let playbackContext: AudioContext | null = null;
-  let processor: ScriptProcessorNode | null = null;
+  let workletNodes: AudioWorkletNode[] = [];
   let source: MediaStreamAudioSourceNode | null = null;
   let stream: MediaStream | null = null;
   let encoder: AudioEncoder | null = null;
@@ -551,8 +551,11 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
   }
 
   function teardownCapture() {
-    processor?.disconnect();
-    processor = null;
+    for (const node of workletNodes) {
+      node.port.onmessage = null;
+      node.disconnect();
+    }
+    workletNodes = [];
     source?.disconnect();
     source = null;
     for (const track of stream?.getTracks() ?? []) track.stop();
@@ -655,11 +658,42 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
             captureContext = context;
             void context.resume();
             source = context.createMediaStreamSource(stream);
-            processor = context.createScriptProcessor(4096, 1, 1);
-            processor.onaudioprocess = (event) =>
-              pumpMicrophone(event.inputBuffer.getChannelData(0));
-            source.connect(processor);
-            processor.connect(context.destination);
+            // 采集走 AudioWorklet(ScriptProcessor 已弃用,Chrome 控制台
+            // 每次开会话刷两条警告)。worklet 只搬运:每 128 样本量子
+            // 一块 postMessage 回主线程,pump 的全部逻辑留在闭包里——
+            // 帧攒够 960 才编码上行,变长输入对它无害。
+            const workletUrl = URL.createObjectURL(
+              new Blob(
+                [
+                  `class HaruCaptureProcessor extends AudioWorkletProcessor {
+                     process(inputs) {
+                       const input = inputs[0];
+                       if (input && input[0] && input[0].length > 0) {
+                         this.port.postMessage(input[0].slice(), [input[0].buffer]);
+                       }
+                       return true;
+                     }
+                   }
+                   registerProcessor('haru-capture', HaruCaptureProcessor);`,
+                ],
+                { type: 'application/javascript' },
+              ),
+            );
+            await context.audioWorklet.addModule(workletUrl);
+            URL.revokeObjectURL(workletUrl);
+            // 本项目的 lib.dom 快照没把 createAudioWorkletNode 标进
+            // AudioContext——Chromium 实机有,类型层面补一行。
+            const workletNode = (
+              context as AudioContext & {
+                createAudioWorkletNode(base: BaseAudioContext, name: string): AudioWorkletNode;
+              }
+            ).createAudioWorkletNode(context, 'haru-capture');
+            workletNode.port.onmessage = (event: MessageEvent<Float32Array>) =>
+              pumpMicrophone(event.data);
+            workletNode.port.start();
+            workletNode.connect(context.destination);
+            source.connect(workletNode);
+            workletNodes.push(workletNode);
           } catch (error) {
             fail(`Microphone: ${error instanceof Error ? error.message : String(error)}`);
             settleStart(() => reject(error instanceof Error ? error : new Error(String(error))));
