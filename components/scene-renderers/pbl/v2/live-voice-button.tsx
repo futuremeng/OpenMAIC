@@ -35,30 +35,32 @@ interface DotPose {
 
 function dotPose(state: HaruVoiceState, failed: boolean): DotPose {
   if (state === 'connecting') {
+    // 连接中:琥珀点快脉冲——缩放和亮度都拉到位,一闪就能看到。
     return {
       colorClass: 'bg-amber-400',
-      animate: { opacity: [0.45, 1, 0.45], scale: [0.85, 1.2, 0.85] },
-      transition: { duration: 1.1, repeat: Infinity, ease: 'easeInOut' },
+      animate: { opacity: [0.4, 1, 0.4], scale: [0.75, 1.45, 0.75] },
+      transition: { duration: 0.9, repeat: Infinity, ease: 'easeInOut' },
     };
   }
   if (state === 'draining') {
     return {
       colorClass: 'bg-violet-400',
-      animate: { opacity: [0.55, 1, 0.55] },
-      transition: { duration: 2, repeat: Infinity, ease: 'easeInOut' },
+      animate: { opacity: [0.55, 1, 0.55], scale: [0.9, 1.2, 0.9] },
+      transition: { duration: 1.8, repeat: Infinity, ease: 'easeInOut' },
     };
   }
   if (state === 'listening') {
-    return { colorClass: 'bg-rose-400', animate: { opacity: 1 }, transition: {} };
+    return { colorClass: 'bg-rose-400', animate: { opacity: 1, scale: 1 }, transition: {} };
   }
   if (failed) {
-    return { colorClass: 'bg-amber-500/70', animate: { opacity: 1 }, transition: {} };
+    return { colorClass: 'bg-amber-500/80', animate: { opacity: 1, scale: 1 }, transition: {} };
   }
-  // 未开:淡淡的呼吸——「可用,等待激活」的邀请,不是故障也不是催促。
+  // 未开:呼吸要看得清——亮灰点,透明度 0.35→1 加 0.8→1.3 缩放,
+  // 配合外圈同频彽光。暗底上的 8px 点只改透明度是看不出来的。
   return {
-    colorClass: 'bg-slate-400',
-    animate: { opacity: [0.3, 0.7, 0.3] },
-    transition: { duration: 2.8, repeat: Infinity, ease: 'easeInOut' },
+    colorClass: 'bg-slate-300',
+    animate: { opacity: [0.35, 1, 0.35], scale: [0.8, 1.3, 0.8] },
+    transition: { duration: 2.4, repeat: Infinity, ease: 'easeInOut' },
   };
 }
 
@@ -108,12 +110,20 @@ export function LiveVoiceButton({
             : 'bg-[#101b32]/90 text-white/75 hover:bg-[#16233f]/90 hover:text-white',
       )}
     >
-      <span className="relative flex size-2.5 items-center justify-center">
+      <span className="relative flex size-3 items-center justify-center">
         {state === 'listening' && (
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-60" />
         )}
+        {!live && !failed && (
+          // 同频彽光:呼吸不只是点在动,周围的光也在动。
+          <motion.span
+            className="absolute inline-flex size-3 rounded-full bg-slate-300/40 blur-[3px]"
+            animate={{ opacity: [0.15, 0.5, 0.15], scale: [0.8, 1.6, 0.8] }}
+            transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+          />
+        )}
         <motion.span
-          className={cn('relative inline-flex size-2 rounded-full', pose.colorClass)}
+          className={cn('relative inline-flex size-2.5 rounded-full', pose.colorClass)}
           animate={pose.animate}
           transition={pose.transition as never}
         />

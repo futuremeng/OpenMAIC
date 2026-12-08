@@ -186,6 +186,10 @@ export function useHaruVoice(): HaruVoiceSession {
     asrRef.current = null;
     setError(null);
     setTooLong(false);
+    // 建会话的 POST 在服务端要跑 2.7–9 s 的 prompt——这段时间按钮
+    // 必须已经在「连接中」而不是停在呼吸态;WebSocket 握手只是
+    // 后半程。点下去到听见许洁开口,中间没有「什么都不像」的窗口。
+    setState('connecting');
 
     // The learner is the 'user'-typed role; its name is what the card calls
     // them (`other_name`).
@@ -212,7 +216,11 @@ export function useHaruVoice(): HaruVoiceSession {
         }),
       });
     } catch (err) {
-      if (mountedRef.current) setError(err instanceof Error ? err.message : String(err));
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : String(err));
+        // 失败要退出连接脉冲——按钮回到呼吸态(带琥珀描边),不是卡住。
+        setState('idle');
+      }
       return;
     }
     const body = (await response.json().catch(() => null)) as {
@@ -224,7 +232,10 @@ export function useHaruVoice(): HaruVoiceSession {
     if (!mountedRef.current) return;
     if (!response.ok || !body?.success || !body.chatUrl) {
       if (body?.errorCode === 'HARU_PROMPT_TOO_LONG') setTooLong(true);
-      setError(body?.error ?? 'The Haru voice session could not start.');
+      if (mountedRef.current) {
+        setError(body?.error ?? 'The Haru voice session could not start.');
+        setState('idle');
+      }
       return;
     }
     const client = createHaruVoiceClient({
