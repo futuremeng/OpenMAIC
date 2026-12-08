@@ -57,9 +57,12 @@ function dotPose(state: HaruVoiceState, failed: boolean): DotPose {
   }
   // 未开:呼吸要看得清——亮灰点,透明度 0.35→1 加 0.8→1.3 缩放,
   // 配合外圈同频彽光。暗底上的 8px 点只改透明度是看不出来的。
+  // 未开:整个按钮在呼吸——背景软光 2.4s 一轮叠在 12px 亮点上。
+  // 暗底上一颗 8px 小点改透明度,扫一眼读不出来;呼吸必须是
+  // 余光学能感知的幅度。
   return {
-    colorClass: 'bg-slate-300',
-    animate: { opacity: [0.35, 1, 0.35], scale: [0.8, 1.3, 0.8] },
+    colorClass: 'bg-slate-200',
+    animate: { opacity: [0.3, 1, 0.3], scale: [0.75, 1.35, 0.75] },
     transition: { duration: 2.4, repeat: Infinity, ease: 'easeInOut' },
   };
 }
@@ -98,7 +101,7 @@ export function LiveVoiceButton({
       aria-label={live ? t('pbl.v2.scene.voiceStop') : t('pbl.v2.scene.voiceStart')}
       aria-live="polite"
       className={cn(
-        'flex h-[38px] shrink-0 items-center gap-2 border-l border-white/[0.07] px-3 transition-colors duration-500',
+        'relative flex h-[38px] shrink-0 items-center gap-2 border-l border-white/[0.07] px-3 transition-colors duration-500',
         live
           ? connecting
             ? 'bg-amber-500/15 text-amber-200'
@@ -110,6 +113,15 @@ export function LiveVoiceButton({
             : 'bg-[#101b32]/90 text-white/75 hover:bg-[#16233f]/90 hover:text-white',
       )}
     >
+      {!live && !failed && (
+        // 余光学能感知的那一层:背景软光 2.4s 一轮,不盯着点
+        // 也读得出「这里活着」。
+        <motion.span
+          className="pointer-events-none absolute inset-0 rounded-l-md bg-slate-200"
+          animate={{ opacity: [0, 0.08, 0] }}
+          transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+        />
+      )}
       <span className="relative flex size-3 items-center justify-center">
         {state === 'listening' && (
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-60" />
@@ -117,13 +129,13 @@ export function LiveVoiceButton({
         {!live && !failed && (
           // 同频彽光:呼吸不只是点在动,周围的光也在动。
           <motion.span
-            className="absolute inline-flex size-3 rounded-full bg-slate-300/40 blur-[3px]"
-            animate={{ opacity: [0.15, 0.5, 0.15], scale: [0.8, 1.6, 0.8] }}
+            className="absolute inline-flex size-3 rounded-full bg-slate-300/50 blur-[4px]"
+            animate={{ opacity: [0.2, 0.7, 0.2], scale: [0.9, 2.2, 0.9] }}
             transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
           />
         )}
         <motion.span
-          className={cn('relative inline-flex size-2.5 rounded-full', pose.colorClass)}
+          className={cn('relative inline-flex size-3 rounded-full', pose.colorClass)}
           animate={pose.animate}
           transition={pose.transition as never}
         />
