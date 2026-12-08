@@ -7,8 +7,10 @@
  * 消息形态**落进 simulator 线程——和许洁的文字发言同一条线、同一种气泡,
  * 收尾折进复盘的就是含语音段的完整论证会记录。
  *
- * 音频本身不入库(线程要持久化,几 KB 的 Ogg 页不该跟着 project 走):
- * 页面持有期间可按消息重播,刷新后消息仍在、声音不再——文本才是记录。
+ * 音频存在浏览器 IndexedDB(不入库:线程要持久化,几 KB 的 Ogg 页不该
+ * 跟着 project 走;也不该跟着刷新走):落架时写入本地库,40MB 上限、
+ * 超出按最旧逐出;页面加载时整体重建音频架。刷新后消息在、声音也在;
+ * 换机器/清站点数据才真的只剩文本——那时文本才是记录。
  *
  * 三个接缝:
  *  - `rememberUtteranceAudio` / `playUtterance`: 会话级音频仓 + 独立播放器
@@ -35,12 +37,123 @@ export interface CapturedUtterance {
 // Session-scoped audio store
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Browser-persisted audio store (IndexedDB)
+// ---------------------------------------------------------------------------
+
 const utteranceAudio = new Map<string, { audio: Uint8Array; durationMs: number }>();
 
-/** Shelf one utterance's wire bytes for replay. The page holds them; a
- *  reload drops the shelf but keeps the message. */
+/** 货架总量上限:40MB。许洁一段 4 分钟发言 ≈ 250KB 量级,够记几百段;
+ *  超出按插入序(最旧)逐出,内存与 IndexedDB 同步清。 */
+const SHELF_CAP_BYTES = 40 * 1024 * 1024;
+
+// 版本订阅:重建是异步的,组件靠它知道「架里多了能重播的声音」。
+let shelfVersion = 0;
+const shelfListeners = new Set<() => void>();
+function bumpShelf(): void {
+  shelfVersion += 1;
+  for (const listener of shelfListeners) listener();
+}
+
+export function subscribeUtteranceShelf(listener: () => void): () => void {
+  shelfListeners.add(listener);
+  return () => {
+    shelfListeners.delete(listener);
+  };
+}
+
+export function getUtteranceShelfVersion(): number {
+  return shelfVersion;
+}
+
+const IDB_NAME = 'openmaic-haru-voice';
+const IDB_STORE = 'utterance-audio';
+
+function openShelfDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let req: IDBOpenDBRequest;
+    try {
+      req = indexedDB.open(IDB_NAME, 1);
+    } catch {
+      resolve(null);
+      return;
+    }
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+        req.result.createObjectStore(IDB_STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => resolve(null);
+  });
+}
+
+interface ShelfRecord {
+  id: string;
+  audio: Uint8Array;
+  durationMs: number;
+  at: number;
+}
+
+function enforceShelfCap(db: IDBDatabase | null): void {
+  let total = 0;
+  for (const entry of utteranceAudio.values()) total += entry.audio.byteLength;
+  if (total <= SHELF_CAP_BYTES) return;
+  // Map 保持插入序:从头逐出直到限内。内存与持久层同步。
+  for (const [id, entry] of utteranceAudio) {
+    if (total <= SHELF_CAP_BYTES) break;
+    utteranceAudio.delete(id);
+    total -= entry.audio.byteLength;
+    db?.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE).delete(id);
+  }
+  bumpShelf();
+}
+
+function persistUtteranceAudio(id: string, audio: Uint8Array, durationMs: number): void {
+  void (async () => {
+    const db = await openShelfDb();
+    if (!db) return;
+    const record: ShelfRecord = { id, audio, durationMs, at: Date.now() };
+    db.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE).put(record);
+    db.onversionchange = () => db.close();
+    enforceShelfCap(db);
+  })();
+}
+
+/** 页面加载时把本地库重建进内存货架——音频条与重播在刷新后照旧。
+ *  导入即触发;失败(隐私模式/无 IndexedDB)就退回会话级货架。 */
+function hydrateUtteranceShelf(): void {
+  void (async () => {
+    const db = await openShelfDb();
+    if (!db) return;
+    const records = await new Promise<ShelfRecord[]>((resolve) => {
+      const req = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).getAll();
+      req.onsuccess = () => resolve((req.result as ShelfRecord[]) ?? []);
+      req.onerror = () => resolve([]);
+    });
+    db.close();
+    let added = 0;
+    for (const record of records) {
+      if (utteranceAudio.has(record.id) || !record.audio?.byteLength) continue;
+      utteranceAudio.set(record.id, { audio: record.audio, durationMs: record.durationMs });
+      added += 1;
+    }
+    if (added > 0) {
+      enforceShelfCap(null);
+      bumpShelf();
+    }
+  })();
+}
+
+/** Shelf one utterance's wire bytes for replay: in-memory shelf for this
+ *  page + IndexedDB for the next reload. The cap evicts oldest first. */
 export function rememberUtteranceAudio(id: string, audio: Uint8Array, durationMs: number): void {
-  if (audio.byteLength > 0) utteranceAudio.set(id, { audio, durationMs });
+  if (audio.byteLength === 0) return;
+  const wasPresent = utteranceAudio.has(id);
+  utteranceAudio.set(id, { audio, durationMs });
+  persistUtteranceAudio(id, audio, durationMs);
+  if (!wasPresent) bumpShelf();
 }
 
 export function hasUtteranceAudio(id: string): boolean {
@@ -56,6 +169,9 @@ export function utteranceDurationMs(id: string): number {
 export function clearUtteranceAudio(): void {
   utteranceAudio.clear();
 }
+
+// 导入即重建(Node 测试里 indexedDB 未定义,hydrate 直接退场)。
+hydrateUtteranceShelf();
 
 // ---------------------------------------------------------------------------
 // Standalone replay

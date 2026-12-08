@@ -56,7 +56,11 @@ import {
   transitionProjectUiPhase,
 } from '@/lib/pbl/v2/operations/kernel/runtime-events';
 import { stripEvaluationTail } from '@/lib/pbl/v2/operations/runtime/eval-tail-parser';
-import { hasUtteranceAudio } from '@/lib/pbl/v2/haru/voice-utterances';
+import {
+  getUtteranceShelfVersion,
+  hasUtteranceAudio,
+  subscribeUtteranceShelf,
+} from '@/lib/pbl/v2/haru/voice-utterances';
 import { forkConversation } from '@/lib/pbl/v2/fork';
 import { VoiceAudioBar } from './voice-audio-bar';
 import { isTaskCompletionReadyMessageContent } from '@/lib/pbl/v2/operations/kernel/task-completion';
@@ -1214,6 +1218,10 @@ function MessageBubble({
   readonly typewriter?: boolean;
   readonly onTypewriterComplete?: (messageId: string) => void;
 }) {
+  // 音频架的重建是异步的(IndexedDB 水合):版本订阅让刷新后的重渲染
+  // 跟得上——水合完成的瞬间音频条出现在语音发言上,而不是永远文本。
+  useSyncExternalStore(subscribeUtteranceShelf, getUtteranceShelfVersion, getUtteranceShelfVersion);
+
   // SCENARIO ONLY — neutral system narration (旁白): centred, italic, no
   // avatar/name, so it reads as the scene speaking, not a person.
   if (message.roleType === 'system') {
