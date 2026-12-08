@@ -1126,7 +1126,7 @@
         "outputDeviceLabel": "输出设备(扬声器)",
         "deviceDefault": "系统默认",
         "deviceUnnamed": "未命名设备",
-        "devicesHint": "下次开始语音对练时生效。选 PD200W 这类去噪麦 能提升 转写质量;输出选监听耳机可当场听许洁。",
+        "devicesHint": "下次开始语音对练时生效。选 PD200W 这类去噪麦能提升转写质量;输出选监听耳机可当场听许洁。",
         "devicePermissionHint": "设备名还没出现——先开一次语音对练授权麦克风,再回到这里选。",
         "characterNameLabel": "姓名",
         "characterNamePlaceholder": "角色姓名",
