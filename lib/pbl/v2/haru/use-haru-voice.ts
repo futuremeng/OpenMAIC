@@ -26,6 +26,7 @@ import { capturedUtteranceId, type CapturedUtterance } from './voice-utterances'
 import { stableVoiceSeed } from './haru-card';
 import { appendLiveTranscript, clearLiveTranscript } from './live-transcript-store';
 import { createLearnerAsr, type LearnerAsr } from '../asr/learner-asr';
+import { transcribeLearnerUtterance } from '../asr/server-learner-asr';
 
 const log = createLogger('PBL v2 Haru Voice Hook');
 
@@ -159,6 +160,9 @@ export function useHaruVoice(): HaruVoiceSession {
   const [utterances, setUtterances] = useState<CapturedUtterance[]>([]);
   const [learnerUtterances, setLearnerUtterances] = useState<CapturedUtterance[]>([]);
   const asrRef = useRef<LearnerAsr | null>(null);
+  // 服务端转写落地顺序化:转写是异步的(一段 1-2 s),不排队就会
+  // 插队——后说的话先落条。链式 then 保证线程消息按说话顺序到。
+  const learnerLandingRef = useRef<Promise<void>>(Promise.resolve());
   const [error, setError] = useState<string | null>(null);
   const [tooLong, setTooLong] = useState(false);
   const clientRef = useRef<HaruVoiceClient | null>(null);
@@ -183,6 +187,7 @@ export function useHaruVoice(): HaruVoiceSession {
     clientRef.current = null;
     setUtterances([]);
     setLearnerUtterances([]);
+    learnerLandingRef.current = Promise.resolve();
     clearLiveTranscript();
     asrRef.current?.stop();
     asrRef.current = null;
@@ -274,21 +279,31 @@ export function useHaruVoice(): HaruVoiceSession {
     asrRef.current = createLearnerAsr({
       lang: project.language?.startsWith('zh') ? 'zh-CN' : (project.language ?? 'zh-CN'),
       onUtterance: (verbatim) => {
-        if (mountedRef.current) {
-          // 和许洁侧重播对称:ASR 闭合话轮的同一时刻拉走客户端缓存的
-          // 上行音频——她的话有文字也有声音。空手时音频为空,文本仍是
-          // 记录;scenario-stage 把字节上架后气泡才出重播按钮。
-          const taken = clientRef.current?.takeLearnerUtteranceAudio() ?? null;
+        if (!mountedRef.current) return;
+        // 和许洁侧重播对称:ASR 闭合话轮的同一时刻拉走客户端缓存的
+        // 上行音频——她的话有文字也有声音。空手时音频为空,文本仍是
+        // 记录;scenario-stage 把字节上架后气泡才出重播按钮。
+        const taken = clientRef.current?.takeLearnerUtteranceAudio() ?? null;
+        // 成条文本优先走 130 的 asr-zh(同一把嗓子,识别质量不是
+        // 浏览器内置识别能比的);转写挂了降级 Web Speech 原文——
+        // 记录不因转写通路缺位而停。排队保顺序。
+        learnerLandingRef.current = learnerLandingRef.current.then(async () => {
+          if (!mountedRef.current) return;
+          let text = verbatim;
+          if (taken && taken.audio.byteLength > 0) {
+            const server = await transcribeLearnerUtterance(taken.audio);
+            if (server) text = server;
+          }
           setLearnerUtterances((prev) => [
             ...prev,
             {
               id: capturedUtteranceId(),
-              text: verbatim,
+              text,
               audio: taken?.audio ?? new Uint8Array(),
               durationMs: taken?.durationMs ?? 0,
             },
           ]);
-        }
+        });
       },
     });
     try {
