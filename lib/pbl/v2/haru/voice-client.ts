@@ -51,7 +51,9 @@ export const HARU_FRAME_SAMPLES = 960;
  *  only absorber of step spikes (worst ~200 ms) plus Wi-Fi jitter. Unlike
  *  the callback-based desktop playout, buffer scheduling needs no
  *  underrun-hold: a late packet simply starts when it lands. */
-const PLAYOUT_BUFFER_SECONDS = 0.8;
+/** 下行缓冲:局域网 WebSocket 抖动小,0.8 s 是为公网留的余量——
+ *  本机到 192.168.1.100 这一跳用 0.45 s,许洁开口快 0.35 s。 */
+const PLAYOUT_BUFFER_SECONDS = 0.45;
 /** Turn boundary — the floor changing hands. 许洁 is the moderator: she
  *  pauses to let 苏晚清 think, and 苏晚清's answer interrupts her speech,
  *  so a bare time gap splits at exactly the wrong moments. The primary

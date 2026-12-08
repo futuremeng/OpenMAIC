@@ -308,6 +308,17 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
           {t('pbl.v2.scene.voiceTooLong')}
         </div>
       )}
+      {/* 许洁生成中的实时预览:她的 prompt 要跑 2.7-9 s,没有这段文本
+          页面在她开口前是死寂——逐段增量本身就是「她在组织语言」
+          的可见反应。话轮落地即清,不会残留。 */}
+      {voiceLive && voice.transcript && (
+        <div className="px-1 pt-1.5">
+          <div className="flex items-start gap-2 text-[11px] leading-snug text-white/65">
+            <span className="mt-1 size-1.5 shrink-0 animate-pulse rounded-full bg-amber-400" />
+            <span className="min-w-0 flex-1 italic">{voice.transcript}</span>
+          </div>
+        </div>
+      )}
       {/* 排练模式的提词器:只在语音会话存活且模式非 off 时挂出 */}
       {shouldShowPrompter(rehearsalMode, voiceLive) && (
         <div className="px-1 pt-1.5">

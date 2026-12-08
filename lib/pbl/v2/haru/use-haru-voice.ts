@@ -135,6 +135,10 @@ function currentBeatObjective(project: PBLProjectV2): string | undefined {
 
 export interface HaruVoiceSession {
   state: HaruVoiceState;
+  /** 许洁正在生成的话——服务端逐段送达的文本增量累加。
+   *  她的生成在 100 上要跑 2.7-9 s 的 prompt,没这段文本页面
+   *  在她开口前是一片死寂;话轮落地(onUtterance)即清空。 */
+  transcript: string;
   /** Model turns in order — each the transcript plus its buffered audio,
    *  shown as the scene's live captions with a per-utterance replay. */
   utterances: CapturedUtterance[];
@@ -157,6 +161,7 @@ export function useHaruVoice(): HaruVoiceSession {
   const [state, setState] = useState<HaruVoiceState>('idle');
   const [utterances, setUtterances] = useState<CapturedUtterance[]>([]);
   const [learnerUtterances, setLearnerUtterances] = useState<CapturedUtterance[]>([]);
+  const [transcript, setTranscript] = useState('');
   const asrRef = useRef<LearnerAsr | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tooLong, setTooLong] = useState(false);
@@ -182,6 +187,7 @@ export function useHaruVoice(): HaruVoiceSession {
     clientRef.current = null;
     setUtterances([]);
     setLearnerUtterances([]);
+    setTranscript('');
     asrRef.current?.stop();
     asrRef.current = null;
     setError(null);
@@ -250,7 +256,15 @@ export function useHaruVoice(): HaruVoiceSession {
         // the captured record the scenario stage folds into the thread.
         if (mountedRef.current) {
           setUtterances((prev) => [...prev, { id: capturedUtteranceId(), ...utterance }]);
+          // 话轮落地:生成中的增量文本使命完成,清场——下一段话
+          // 从零重新流。
+          setTranscript('');
         }
+      },
+      onTranscript: (text) => {
+        // 许洁生成中的逐段文本:接进来就是「她在想什么」的实时
+        // 预览——prompt 要跑 2.7-9 s,没有这段页面就是死寂。
+        if (mountedRef.current) setTranscript((prev) => (prev + text).slice(-400));
       },
       onError: (message) => {
         log.warn(message);
@@ -297,5 +311,5 @@ export function useHaruVoice(): HaruVoiceSession {
     clientRef.current?.replay(utterance.audio);
   }, []);
 
-  return { state, utterances, learnerUtterances, error, tooLong, start, stop, replay };
+  return { state, transcript, utterances, learnerUtterances, error, tooLong, start, stop, replay };
 }
