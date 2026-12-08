@@ -13,7 +13,15 @@
  * additional roles are introduced later.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   ArrowUp,
   CheckCircle2,
@@ -54,6 +62,10 @@ import { instructorIntroText } from './instructor-intro';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { MarkdownText } from './markdown-text';
 import { TaskEvaluationCard } from './eval-cards/task-evaluation-card';
+import {
+  getLiveTranscript,
+  subscribeLiveTranscript,
+} from '@/lib/pbl/v2/haru/live-transcript-store';
 import { MilestoneCard } from './eval-cards/milestone-card';
 import { CompletionCtaCard } from './eval-cards/completion-cta-card';
 import type { SubmissionEvaluationStatus } from './submission';
@@ -167,8 +179,25 @@ export function PBLV2Chat({
   // came back mid-stream). Treat either as "busy" so the indicator shows and the
   // learner can't fire a second, overlapping turn.
   const streamActive = streaming || instructorStreaming;
-  const visibleExternalStream =
-    !streaming && externalStream && externalStream.status !== 'idle' ? externalStream : null;
+  // 许洁生成中的实时文本(语音对练):模块级预览店,
+  // 见 live-transcript-store 的头注。
+  const haruLiveTranscript = useSyncExternalStore(
+    subscribeLiveTranscript,
+    getLiveTranscript,
+    getLiveTranscript,
+  );
+  const visibleExternalStream = (() => {
+    // 语音会话的优先级高于工作区外部流:许洁生成中的逐段文本
+    // 以她自己的流式气泡渲染(同款形态),话轮落地即清。
+    if (!streaming && haruLiveTranscript) {
+      return {
+        status: 'instructor' as const,
+        draftAssistant: haruLiveTranscript,
+        streamCommittedOutput: false,
+      };
+    }
+    return !streaming && externalStream && externalStream.status !== 'idle' ? externalStream : null;
+  })();
   const visibleDraftAssistant = streaming
     ? draftAssistant
     : (visibleExternalStream?.draftAssistant ?? '');
