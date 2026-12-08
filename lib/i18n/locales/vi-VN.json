@@ -951,7 +951,15 @@
         "recordsClose": "Đóng",
         "recordsEmpty": "Chưa có bản lưu nào — rê chuột lên tin nhắn và chọn \"Tách nhánh từ đây\" hoặc \"Làm lại từ đầu\".",
         "recordsCount": "{{n}} tin",
-        "forkedFrom": "Tách nhánh từ \"{{text}}…\""
+        "forkedFrom": "Tách nhánh từ \"{{text}}…\"",
+        "exportRecords": "Xuất hồ sơ",
+        "importRecords": "Nhập hồ sơ",
+        "exportDone": "Đã xuất tới",
+        "exportFailed": "Xuất thất bại",
+        "importPick": "Thư mục để nhập (tên trong records/):",
+        "importDone": "Nhập xong",
+        "importFailed": "Nhập thất bại",
+        "recordsNone": "Chưa có lần xuất nào."
       },
       "scene": {
         "expand": "Mở rộng",

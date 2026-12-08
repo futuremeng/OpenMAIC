@@ -75,6 +75,7 @@ import {
   subscribeLiveTranscript,
 } from '@/lib/pbl/v2/haru/live-transcript-store';
 import { PrompterStrip } from './prompter-strip';
+import { RecordsButtons } from './records-buttons';
 import { MilestoneCard } from './eval-cards/milestone-card';
 import { CompletionCtaCard } from './eval-cards/completion-cta-card';
 import type { SubmissionEvaluationStatus } from './submission';
@@ -808,6 +809,7 @@ export function PBLV2Chat({
               <RotateCcw className="h-3 w-3" />
               {t('pbl.v2.chat.restartConversation')}
             </button>
+            <RecordsButtons />
           </div>
         )}
         {/* 提词条(卡拉OK 歌词式):输入框正上方,三态切换。

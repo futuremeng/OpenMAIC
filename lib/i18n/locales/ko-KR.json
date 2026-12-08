@@ -951,7 +951,15 @@
         "recordsClose": "닫기",
         "recordsEmpty": "보관된 기록이 없습니다——메시지에 마우스를 올리고 \"여기서 분기\" 또는 \"全新 다시 시작\"을 누르세요.",
         "recordsCount": "{{n}}개",
-        "forkedFrom": "\"{{text}}…\"에서 분기"
+        "forkedFrom": "\"{{text}}…\"에서 분기",
+        "exportRecords": "기록 내보내기",
+        "importRecords": "기록 불러오기",
+        "exportDone": "내보낸 위치",
+        "exportFailed": "내보내기 실패",
+        "importPick": "불러올 기록 디렉토리(records/ 아래 이름):",
+        "importDone": "불러오기 완료",
+        "importFailed": "불러오기 실패",
+        "recordsNone": "아직 내보낸 기록이 없습니다."
       },
       "scene": {
         "expand": "Expand",

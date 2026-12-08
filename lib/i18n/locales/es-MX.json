@@ -951,7 +951,15 @@
         "recordsClose": "Cerrar",
         "recordsEmpty": "Aún no hay archivos — pasa el cursor por un mensaje y elige \"Bifurcar desde aquí\" o \"Reiniciar por completo\".",
         "recordsCount": "{{n}} msgs",
-        "forkedFrom": "Bifurcado de «{{text}}…»"
+        "forkedFrom": "Bifurcado de «{{text}}…»",
+        "exportRecords": "Exportar registros",
+        "importRecords": "Importar registros",
+        "exportDone": "Exportado a",
+        "exportFailed": "Error al exportar",
+        "importPick": "Directorio a importar (nombre bajo records/):",
+        "importDone": "Importación lista",
+        "importFailed": "Error al importar",
+        "recordsNone": "Aún no hay exportaciones."
       },
       "scene": {
         "expand": "Expandir",

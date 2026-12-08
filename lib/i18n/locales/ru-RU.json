@@ -951,7 +951,15 @@
         "recordsClose": "Закрыть",
         "recordsEmpty": "Архивов пока нет — наведите курсор на сообщение и выберите «Развилить отсюда» или «Начать заново».",
         "recordsCount": "{{n}} сообщ.",
-        "forkedFrom": "Ветвление от «{{text}}…»"
+        "forkedFrom": "Ветвление от «{{text}}…»",
+        "exportRecords": "Экспорт записей",
+        "importRecords": "Импорт записей",
+        "exportDone": "Экспортировано в",
+        "exportFailed": "Ошибка экспорта",
+        "importPick": "Каталог для импорта (имя в records/):",
+        "importDone": "Импорт завершён",
+        "importFailed": "Ошибка импорта",
+        "recordsNone": "Экспортов пока нет."
       },
       "scene": {
         "expand": "Развернуть",

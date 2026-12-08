@@ -951,7 +951,15 @@
         "recordsClose": "Fechar",
         "recordsEmpty": "Nenhum arquivo ainda — passe o mouse sobre uma mensagem e escolha \"Ramificar daqui\" ou \"Recomeçar do zero\".",
         "recordsCount": "{{n}} msgs",
-        "forkedFrom": "Ramificado de \"{{text}}…\""
+        "forkedFrom": "Ramificado de \"{{text}}…\"",
+        "exportRecords": "Exportar registros",
+        "importRecords": "Importar registros",
+        "exportDone": "Exportado para",
+        "exportFailed": "Falha ao exportar",
+        "importPick": "Diretório a importar (nome em records/):",
+        "importDone": "Importação concluída",
+        "importFailed": "Falha ao importar",
+        "recordsNone": "Nenhuma exportação ainda."
       },
       "scene": {
         "expand": "Expandir",

@@ -951,7 +951,15 @@
         "recordsClose": "關閉",
         "recordsEmpty": "還沒有存檔——滑鼠移到任意訊息點「從這裡分叉」,或點「全新重開」,留下第一條記錄。",
         "recordsCount": "{{n}} 條",
-        "forkedFrom": "分叉自「{{text}}…」"
+        "forkedFrom": "分叉自「{{text}}…」",
+        "exportRecords": "匯出記錄",
+        "importRecords": "匯入記錄",
+        "exportDone": "已匯出到",
+        "exportFailed": "匯出失敗",
+        "importPick": "要匯入的記錄目錄(records/ 下的名字):",
+        "importDone": "匯入完成",
+        "importFailed": "匯入失敗",
+        "recordsNone": "還沒有匯出過記錄——先匯出一次。"
       },
       "scene": {
         "expand": "展開",

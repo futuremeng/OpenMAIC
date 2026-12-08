@@ -951,7 +951,15 @@
         "recordsClose": "Close",
         "recordsEmpty": "No archives yet — hover any message and pick \"Fork from here\", or hit \"Restart\" to leave the first record.",
         "recordsCount": "{{n}} msgs",
-        "forkedFrom": "Forked from \"{{text}}…\""
+        "forkedFrom": "Forked from \"{{text}}…\"",
+        "exportRecords": "Export records",
+        "importRecords": "Import records",
+        "exportDone": "Exported to",
+        "exportFailed": "Export failed",
+        "importPick": "Record directory to import (name under records/):",
+        "importDone": "Import done",
+        "importFailed": "Import failed",
+        "recordsNone": "No exports yet — export one first."
       },
       "scene": {
         "expand": "Expand",

@@ -951,7 +951,15 @@
         "recordsClose": "Fermer",
         "recordsEmpty": "Aucune archive — survolez un message et choisissez « Doubler ici », ou « Tout relancer ».",
         "recordsCount": "{{n}} msgs",
-        "forkedFrom": "Doublure depuis « {{text}}… »"
+        "forkedFrom": "Doublure depuis « {{text}}… »",
+        "exportRecords": "Exporter les dossiers",
+        "importRecords": "Importer les dossiers",
+        "exportDone": "Exporté vers",
+        "exportFailed": "Échec de l'export",
+        "importPick": "Répertoire à importer (nom sous records/):",
+        "importDone": "Import terminé",
+        "importFailed": "Échec de l'import",
+        "recordsNone": "Aucun export pour l'instant."
       },
       "scene": {
         "expand": "Déplier",

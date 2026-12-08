@@ -951,7 +951,15 @@
         "recordsClose": "إغلاق",
         "recordsEmpty": "لا توجد أرشيفات بعد — مرّر المؤشر فوق أي رسالة واختر \"تفرّع من هنا\" أو \"إعادة كاملة\".",
         "recordsCount": "{{n}} رسائل",
-        "forkedFrom": "تفرّع من «{{text}}…»"
+        "forkedFrom": "تفرّع من «{{text}}…»",
+        "exportRecords": "تصدير السجلات",
+        "importRecords": "استيراد السجلات",
+        "exportDone": "تم التصدير إلى",
+        "exportFailed": "فشل التصدير",
+        "importPick": "المجلد المطلوب استيراده (الاسم تحت records/):",
+        "importDone": "اكتمل الاستيراد",
+        "importFailed": "فشل الاستيراد",
+        "recordsNone": "لا توجد تصديرات بعد."
       },
       "scene": {
         "expand": "توسيع",

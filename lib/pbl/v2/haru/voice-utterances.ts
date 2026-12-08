@@ -165,6 +165,25 @@ export function utteranceDurationMs(id: string): number {
   return utteranceAudio.get(id)?.durationMs ?? 0;
 }
 
+/** 枚举货架上的全部语音发言(导出用):id、字节、时长。 */
+export function listUtteranceAudio(): Array<{ id: string; audio: Uint8Array; durationMs: number }> {
+  return [...utteranceAudio.entries()].map(([id, entry]) => ({ id, ...entry }));
+}
+
+/** 批量上架(导入用):写内存货架 + 持久层,完成后广播一次。 */
+export function rememberUtteranceAudios(
+  entries: Array<{ id: string; audio: Uint8Array; durationMs: number }>,
+): void {
+  let added = 0;
+  for (const entry of entries) {
+    if (entry.audio.byteLength === 0) continue;
+    if (!utteranceAudio.has(entry.id)) added += 1;
+    utteranceAudio.set(entry.id, { audio: entry.audio, durationMs: entry.durationMs });
+    persistUtteranceAudio(entry.id, entry.audio, entry.durationMs);
+  }
+  if (added > 0) bumpShelf();
+}
+
 /** Test seam: drop the shelf between sessions. */
 export function clearUtteranceAudio(): void {
   utteranceAudio.clear();

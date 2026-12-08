@@ -951,7 +951,15 @@
         "recordsClose": "Schließen",
         "recordsEmpty": "Noch keine Archive — fahre mit der Maus über eine Nachricht und wähle \"Hier verzweigen\" oder \"Komplett neu starten\".",
         "recordsCount": "{{n}} Msgs",
-        "forkedFrom": "Verzweigung von „{{text}}…“"
+        "forkedFrom": "Verzweigung von „{{text}}…“",
+        "exportRecords": "Aufzeichnungen exportieren",
+        "importRecords": "Aufzeichnungen importieren",
+        "exportDone": "Exportiert nach",
+        "exportFailed": "Export fehlgeschlagen",
+        "importPick": "Zu importierendes Verzeichnis (Name unter records/):",
+        "importDone": "Import fertig",
+        "importFailed": "Import fehlgeschlagen",
+        "recordsNone": "Noch keine Exporte vorhanden."
       },
       "scene": {
         "expand": "Vergrößern",
