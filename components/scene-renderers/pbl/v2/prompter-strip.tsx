@@ -21,11 +21,11 @@ import { cn } from '@/lib/utils/cn';
 import {
   getRehearsalModeBroadcast,
   getPrompterState,
+  setRehearsalModeActive,
   subscribeRehearsalMode,
   subscribePrompterState,
 } from '@/lib/pbl/v2/haru/live-transcript-store';
 import type { RehearsalMode } from '@/lib/pbl/v2/haru/use-rehearsal-prompter';
-import { writeRehearsalMode } from '@/lib/pbl/v2/haru/use-rehearsal-prompter';
 
 export function PrompterStrip() {
   const { t } = useI18n();
@@ -49,12 +49,12 @@ export function PrompterStrip() {
     >
       {isOff ? (
         <OffStrip
-          onOpen={() => writeRehearsalMode('cue')}
+          onOpen={() => setRehearsalModeActive('cue')}
           label={t('pbl.v2.prompter.offLabel')}
           hint={t('pbl.v2.prompter.offHint')}
         />
       ) : (
-        <ModeStrip mode={mode} prompter={prompter} onSwitch={writeRehearsalMode} />
+        <ModeStrip mode={mode} prompter={prompter} onSwitch={setRehearsalModeActive} />
       )}
     </div>
   );
@@ -109,7 +109,7 @@ function ModeStrip({
         ) : (
           <Lightbulb className="h-3.5 w-3.5 shrink-0 text-violet-300" />
         )}
-        <span className="min-w-0 flex-1 text-[11px] font-semibold text-violet-200">
+        <span className="min-w-0 flex-1 text-[12px] font-semibold text-violet-200">
           {isScript ? t('pbl.v2.prompter.scriptTitle') : t('pbl.v2.prompter.cueTitle')}
         </span>
         <ModeSwitch mode={mode} onSwitch={onSwitch} />
@@ -117,31 +117,31 @@ function ModeStrip({
 
       {/* 内容区 */}
       {status === 'generating' && (
-        <p className="text-[11px] text-slate-400">{t('pbl.v2.prompter.generatingHint')}</p>
+        <p className="text-[13px] text-slate-400">{t('pbl.v2.prompter.generatingHint')}</p>
       )}
       {status === 'ready' && !isScript && prompter && prompter.cues.length > 0 && (
         <ul className="space-y-1">
           {prompter.cues.map((cue, index) => (
             <li
               key={index}
-              className="flex items-start gap-2 text-[12px] leading-snug text-slate-200"
+              className="flex items-start gap-2 text-[15px] leading-relaxed text-slate-100"
             >
-              <span className="mt-1.5 size-1 shrink-0 rounded-full bg-violet-400/70" />
+              <span className="mt-2 size-1.5 shrink-0 rounded-full bg-violet-400/70" />
               <span>{cue}</span>
             </li>
           ))}
         </ul>
       )}
       {status === 'ready' && isScript && prompter && prompter.script && (
-        <blockquote className="rounded-lg border-l-2 border-violet-400/60 bg-violet-500/10 px-3 py-1.5 text-[13px] leading-relaxed text-violet-50">
+        <blockquote className="rounded-lg border-l-2 border-violet-400/60 bg-violet-500/10 px-3 py-2 text-[16px] leading-relaxed text-violet-50">
           {prompter.script}
         </blockquote>
       )}
       {status === 'failed' && (
-        <p className="text-[11px] text-slate-400">{t('pbl.v2.prompter.failed')}</p>
+        <p className="text-[13px] text-slate-400">{t('pbl.v2.prompter.failed')}</p>
       )}
       {status === 'idle' && !prompter && (
-        <p className="text-[11px] text-slate-500">{t('pbl.v2.prompter.idleHint')}</p>
+        <p className="text-[13px] text-slate-500">{t('pbl.v2.prompter.idleHint')}</p>
       )}
       {prompter?.trigger && (
         <p className="mt-1 truncate text-[10px] text-slate-500">
@@ -174,7 +174,7 @@ function ModeSwitch({
           onClick={() => onSwitch(opt.value)}
           aria-pressed={mode === opt.value}
           className={cn(
-            'rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors',
+            'rounded px-2 py-1 text-[12px] font-medium transition-colors',
             mode === opt.value
               ? 'bg-violet-500/30 text-violet-100'
               : 'text-violet-300/60 hover:text-violet-200',
