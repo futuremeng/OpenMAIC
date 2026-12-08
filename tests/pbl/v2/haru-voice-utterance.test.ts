@@ -130,10 +130,38 @@ class FakeAudioContext {
     processors.push(node);
     return node;
   }
+  // 采集已迁 AudioWorklet:桩出 addModule + 节点,port.onmessage 是
+  // 测试驱动 pump 的把手(和旧 onaudioprocess 同款角色)。
+  audioWorklet = { addModule: (_url: string) => Promise.resolve() };
+  createAudioWorkletNode() {
+    const node = {
+      onaudioprocess: null as
+        | null
+        | ((e: { inputBuffer: { getChannelData: () => Float32Array } }) => void),
+      connect() {},
+      disconnect() {},
+      port: {
+        onmessage: null as null | ((event: { data: Float32Array }) => void),
+        start() {},
+      },
+    };
+    processors.push(node);
+    workletNodes.push(node);
+    return node;
+  }
 }
+
+let workletNodes: {
+  port: { onmessage: ((event: { data: Float32Array }) => void) | null; start(): void };
+  connect(): void;
+  disconnect(): void;
+  onaudioprocess: ((e: { inputBuffer: { getChannelData: () => Float32Array } }) => void) | null;
+}[] = [];
 
 let processors: {
   onaudioprocess: ((e: { inputBuffer: { getChannelData: () => Float32Array } }) => void) | null;
+  /** AudioWorklet 采集的把手;ScriptProcessor 桩没有这个口。 */
+  port?: { onmessage: ((event: { data: Float32Array }) => void) | null; start(): void };
   connect(): void;
   disconnect(): void;
 }[] = [];
@@ -316,7 +344,7 @@ describe('Haru voice client utterance pairing', () => {
     const loud = new Float32Array(chunkLen).fill(0.1);
     const node = processors[processors.length - 1]!;
     for (let i = 0; i < 5; i++) {
-      node.onaudioprocess?.({ inputBuffer: { getChannelData: () => loud } });
+      node.port?.onmessage?.({ data: loud });
     }
 
     // 许洁 picks the thread back up: her question left as one message.
@@ -326,13 +354,13 @@ describe('Haru voice client utterance pairing', () => {
 
     // A cough between answers resets the run instead of triggering.
     const quiet = new Float32Array(chunkLen); // rms 0
-    node.onaudioprocess?.({ inputBuffer: { getChannelData: () => quiet } });
+    node.port?.onmessage?.({ data: quiet });
     for (let i = 0; i < 3; i++) {
-      node.onaudioprocess?.({ inputBuffer: { getChannelData: () => loud } });
+      node.port?.onmessage?.({ data: loud });
     }
-    node.onaudioprocess?.({ inputBuffer: { getChannelData: () => quiet } });
+    node.port?.onmessage?.({ data: quiet });
     for (let i = 0; i < 3; i++) {
-      node.onaudioprocess?.({ inputBuffer: { getChannelData: () => loud } });
+      node.port?.onmessage?.({ data: loud });
     }
     expect(utterances).toHaveLength(1); // ~1 s of broken energy: no new floor-take
 
@@ -351,7 +379,7 @@ describe('Haru voice client utterance pairing', () => {
     const loud = new Float32Array(chunkLen).fill(0.1);
     const node = processors[processors.length - 1]!;
     for (let i = 0; i < 6; i++) {
-      node.onaudioprocess?.({ inputBuffer: { getChannelData: () => loud } });
+      node.port?.onmessage?.({ data: loud });
     }
     socket.emit(HARU_WS_KIND_TEXT, new TextEncoder().encode('收还是不收?'));
     expect(utterances).toHaveLength(0); // one speech, echo and all
@@ -418,14 +446,14 @@ describe('Haru voice client utterance pairing', () => {
     const loud = new Float32Array(chunkLen).fill(0.1);
     const quiet = new Float32Array(chunkLen);
 
-    node.onaudioprocess?.({ inputBuffer: { getChannelData: () => loud } });
+    node.port?.onmessage?.({ data: loud });
     emitEncodedPage(Uint8Array.from([10, 11]));
-    node.onaudioprocess?.({ inputBuffer: { getChannelData: () => loud } });
+    node.port?.onmessage?.({ data: loud });
     emitEncodedPage(Uint8Array.from([12, 13]));
 
     // 2 s of quiet: past the 1.5 s tail — 许洁接话后的麦克风回声不进缓存。
     for (let i = 0; i < 12; i += 1) {
-      node.onaudioprocess?.({ inputBuffer: { getChannelData: () => quiet } });
+      node.port?.onmessage?.({ data: quiet });
     }
     emitEncodedPage(Uint8Array.from([14]));
 
@@ -449,15 +477,13 @@ describe('Haru voice client utterance pairing', () => {
     const quiet = new Float32Array(4096); // 苏晚清 hasn't spoken; mic carries
     for (let i = 0; i < 6; i += 1) {
       // 许洁's 40-min monologue leaking through the room.
-      node.onaudioprocess?.({ inputBuffer: { getChannelData: () => quiet } });
+      node.port?.onmessage?.({ data: quiet });
       emitEncodedPage(Uint8Array.from([i]));
     }
     expect(client.takeLearnerUtteranceAudio()).toBeNull();
 
     // 苏 picks up: from her first speech-level chunk the shelf opens.
-    node.onaudioprocess?.({
-      inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
-    });
+    node.port?.onmessage?.({ data: new Float32Array(4096).fill(0.1) });
     emitEncodedPage(Uint8Array.from([77]));
     expect(client.takeLearnerUtteranceAudio()).not.toBeNull();
   });
