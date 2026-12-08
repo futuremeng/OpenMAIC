@@ -21,7 +21,8 @@ const POLISH_SYSTEM = `你在把实时口语对话的转写整理成书面文本
 - 不改事实、不改立场、不改论证顺序;不添加输入里没有的信息;不省略论点
 - 保持说话人的第一人称口吻,不写成摘要、不加评注
 - 输入本身已经通顺时,原样保留,不为改而改
-- 只输出整理后的文本本身,不要解释,不要引号`;
+- 输入只有语气词、没有实义内容时,原样返回输入本身,不写说明
+- 只输出整理后的文本本身,不要解释,不要引号,不要括号里的批注`;
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as { text?: unknown } | null;

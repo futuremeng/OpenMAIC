@@ -681,13 +681,9 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
             );
             await context.audioWorklet.addModule(workletUrl);
             URL.revokeObjectURL(workletUrl);
-            // 本项目的 lib.dom 快照没把 createAudioWorkletNode 标进
-            // AudioContext——Chromium 实机有,类型层面补一行。
-            const workletNode = (
-              context as AudioContext & {
-                createAudioWorkletNode(base: BaseAudioContext, name: string): AudioWorkletNode;
-              }
-            ).createAudioWorkletNode(context, 'haru-capture');
+            // 实机 API 是构造器(createAudioWorkletNode 是从未实现的提案,
+            // 本项目的 lib.dom 快照也就没有它);测试桩同步造这个形状。
+            const workletNode = new AudioWorkletNode(context, 'haru-capture');
             workletNode.port.onmessage = (event: MessageEvent<Float32Array>) =>
               pumpMicrophone(event.data);
             workletNode.port.start();

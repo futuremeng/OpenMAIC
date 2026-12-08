@@ -96,6 +96,23 @@ class FakeAudioDecoder {
   close() {}
 }
 
+// 采集用 `new AudioWorkletNode(context, name)`(实机 API;
+// createAudioWorkletNode 是从未实现的提案)——node 环境没有这个
+// 全局,测试装一个形状一致的,节点进同一个 processors 队列。
+if (typeof globalThis.AudioWorkletNode === 'undefined') {
+  (globalThis as Record<string, unknown>).AudioWorkletNode = class {
+    connect() {}
+    disconnect() {}
+    port = {
+      onmessage: null as null | ((event: { data: Float32Array }) => void),
+      start() {},
+    };
+    constructor() {
+      processors.push(this as never);
+    }
+  };
+}
+
 class FakeAudioContext {
   sampleRate: number;
   currentTime = 0;
