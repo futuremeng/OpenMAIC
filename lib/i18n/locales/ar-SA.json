@@ -950,8 +950,8 @@
         "recordsTitle": "سجلات المحادثات",
         "recordsClose": "إغلاق",
         "recordsEmpty": "لا توجد أرشيفات بعد — مرّر المؤشر فوق أي رسالة واختر \"تفرّع من هنا\" أو \"إعادة كاملة\".",
-        "recordsCount": "{n} رسائل",
-        "forkedFrom": "تفرّع من «{text}…»"
+        "recordsCount": "{{n}} رسائل",
+        "forkedFrom": "تفرّع من «{{text}}…»"
       },
       "scene": {
         "expand": "توسيع",

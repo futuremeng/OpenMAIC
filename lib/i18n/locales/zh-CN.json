@@ -950,8 +950,8 @@
         "recordsTitle": "对话记录",
         "recordsClose": "关闭",
         "recordsEmpty": "还没有存档——悬停任意消息点「从这里分叉」,或点「全新重开」,留下第一条记录。",
-        "recordsCount": "{n} 条",
-        "forkedFrom": "分叉自「{text}…」"
+        "recordsCount": "{{n}} 条",
+        "forkedFrom": "分叉自「{{text}}…」"
       },
       "scene": {
         "expand": "展开",

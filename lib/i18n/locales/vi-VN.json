@@ -950,8 +950,8 @@
         "recordsTitle": "Lịch sử hội thoại",
         "recordsClose": "Đóng",
         "recordsEmpty": "Chưa có bản lưu nào — rê chuột lên tin nhắn và chọn \"Tách nhánh từ đây\" hoặc \"Làm lại từ đầu\".",
-        "recordsCount": "{n} tin",
-        "forkedFrom": "Tách nhánh từ \"{text}…\""
+        "recordsCount": "{{n}} tin",
+        "forkedFrom": "Tách nhánh từ \"{{text}}…\""
       },
       "scene": {
         "expand": "Mở rộng",

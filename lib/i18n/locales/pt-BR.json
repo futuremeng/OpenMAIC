@@ -950,8 +950,8 @@
         "recordsTitle": "Registros de conversa",
         "recordsClose": "Fechar",
         "recordsEmpty": "Nenhum arquivo ainda — passe o mouse sobre uma mensagem e escolha \"Ramificar daqui\" ou \"Recomeçar do zero\".",
-        "recordsCount": "{n} msgs",
-        "forkedFrom": "Ramificado de \"{text}…\""
+        "recordsCount": "{{n}} msgs",
+        "forkedFrom": "Ramificado de \"{{text}}…\""
       },
       "scene": {
         "expand": "Expandir",

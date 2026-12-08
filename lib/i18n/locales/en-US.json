@@ -950,8 +950,8 @@
         "recordsTitle": "Conversation records",
         "recordsClose": "Close",
         "recordsEmpty": "No archives yet — hover any message and pick \"Fork from here\", or hit \"Restart\" to leave the first record.",
-        "recordsCount": "{n} msgs",
-        "forkedFrom": "Forked from \"{text}…\""
+        "recordsCount": "{{n}} msgs",
+        "forkedFrom": "Forked from \"{{text}}…\""
       },
       "scene": {
         "expand": "Expand",

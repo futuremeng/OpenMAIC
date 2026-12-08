@@ -950,8 +950,8 @@
         "recordsTitle": "대화 기록",
         "recordsClose": "닫기",
         "recordsEmpty": "보관된 기록이 없습니다——메시지에 마우스를 올리고 \"여기서 분기\" 또는 \"全新 다시 시작\"을 누르세요.",
-        "recordsCount": "{n}개",
-        "forkedFrom": "\"{text}…\"에서 분기"
+        "recordsCount": "{{n}}개",
+        "forkedFrom": "\"{{text}}…\"에서 분기"
       },
       "scene": {
         "expand": "Expand",

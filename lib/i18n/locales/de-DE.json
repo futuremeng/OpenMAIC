@@ -950,8 +950,8 @@
         "recordsTitle": "Konversations-Records",
         "recordsClose": "Schließen",
         "recordsEmpty": "Noch keine Archive — fahre mit der Maus über eine Nachricht und wähle \"Hier verzweigen\" oder \"Komplett neu starten\".",
-        "recordsCount": "{n} Msgs",
-        "forkedFrom": "Verzweigung von „{text}…“"
+        "recordsCount": "{{n}} Msgs",
+        "forkedFrom": "Verzweigung von „{{text}}…“"
       },
       "scene": {
         "expand": "Vergrößern",

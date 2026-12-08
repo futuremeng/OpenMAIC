@@ -950,8 +950,8 @@
         "recordsTitle": "Historique des conversations",
         "recordsClose": "Fermer",
         "recordsEmpty": "Aucune archive — survolez un message et choisissez « Doubler ici », ou « Tout relancer ».",
-        "recordsCount": "{n} msgs",
-        "forkedFrom": "Doublure depuis « {text}… »"
+        "recordsCount": "{{n}} msgs",
+        "forkedFrom": "Doublure depuis « {{text}}… »"
       },
       "scene": {
         "expand": "Déplier",

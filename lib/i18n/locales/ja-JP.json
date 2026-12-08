@@ -950,8 +950,8 @@
         "recordsTitle": "会話記録",
         "recordsClose": "閉じる",
         "recordsEmpty": "まだ記録なし——メッセージにカーソルを合わせて「ここから分岐」か「全新やり直し」で最初の記録を残せます。",
-        "recordsCount": "{n} 件",
-        "forkedFrom": "「{text}…」から分岐"
+        "recordsCount": "{{n}} 件",
+        "forkedFrom": "「{{text}}…」から分岐"
       },
       "scene": {
         "expand": "展開",

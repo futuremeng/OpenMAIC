@@ -950,8 +950,8 @@
         "recordsTitle": "Registros de conversación",
         "recordsClose": "Cerrar",
         "recordsEmpty": "Aún no hay archivos — pasa el cursor por un mensaje y elige \"Bifurcar desde aquí\" o \"Reiniciar por completo\".",
-        "recordsCount": "{n} msgs",
-        "forkedFrom": "Bifurcado de «{text}…»"
+        "recordsCount": "{{n}} msgs",
+        "forkedFrom": "Bifurcado de «{{text}}…»"
       },
       "scene": {
         "expand": "Expandir",
