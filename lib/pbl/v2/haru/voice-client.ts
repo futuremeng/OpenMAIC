@@ -95,6 +95,11 @@ export type HaruVoiceState = 'idle' | 'connecting' | 'listening' | 'draining' | 
 export interface HaruVoiceClientOptions {
   /** The `chatUrl` from `POST /api/pbl/v2/haru/session`. */
   chatUrl: string;
+  /** 输入设备(麦克风)选择:`getUserMedia` 的 ideal 约束;
+   *  省略 = 系统默认。用户在设置里选 PD200W 这类去噪麦时走这里。 */
+  inputDeviceId?: string;
+  /** 输出设备(扬声器)选择:`AudioContext` 的 sinkId;省略 = 系统默认。 */
+  outputDeviceId?: string;
   onStateChange?: (state: HaruVoiceState) => void;
   /** Model transcript deltas, one socket text message each. */
   onTranscript?: (text: string) => void;
@@ -331,11 +336,23 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
 
   function ensurePlaybackContext() {
     if (playbackContext) return playbackContext;
-    try {
-      playbackContext = new AudioContext({ sampleRate: 48000 });
-    } catch {
-      playbackContext = new AudioContext();
+    // 选定的输出设备经 sinkId 交给 AudioContext(Chromium 扩展,不在
+    // lib.dom 的 AudioContextOptions 里);设备不在/不支持时逐档退回
+    // (去 sinkId → 裸构造),永不因选错设备哑掉。
+    const attempts: Array<AudioContextOptions & { sinkId?: string }> = [];
+    if (options.outputDeviceId) {
+      attempts.push({ sampleRate: 48000, sinkId: options.outputDeviceId });
     }
+    attempts.push({ sampleRate: 48000 });
+    for (const opts of attempts) {
+      try {
+        playbackContext = new AudioContext(opts);
+        return playbackContext;
+      } catch {
+        /* 下一档 */
+      }
+    }
+    playbackContext = new AudioContext();
     return playbackContext;
   }
 
@@ -624,7 +641,14 @@ export function createHaruVoiceClient(options: HaruVoiceClientOptions): HaruVoic
         void (async () => {
           try {
             stream = await navigator.mediaDevices.getUserMedia({
-              audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+              audio: {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+                // 选定的麦克风经 ideal 约束生效;设备拔掉/改名时
+                // 系统默认接住,不因选错设备开不了口。
+                ...(options.inputDeviceId ? { deviceId: { ideal: options.inputDeviceId } } : {}),
+              },
             });
             const context =
               warmContext ?? new AudioContext({ sampleRate: HARU_CAPTURE_SAMPLE_RATE });

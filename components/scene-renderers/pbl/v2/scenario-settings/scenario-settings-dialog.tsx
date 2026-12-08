@@ -63,7 +63,14 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui
 import { cn } from '@/lib/utils/cn';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { trimmedPBLText } from '@/lib/pbl/v2/readers';
-import { readVoiceStability, writeVoiceStability } from '@/lib/pbl/v2/haru/use-haru-voice';
+import {
+  readVoiceStability,
+  writeVoiceStability,
+  readInputDeviceId,
+  writeInputDeviceId,
+  readOutputDeviceId,
+  writeOutputDeviceId,
+} from '@/lib/pbl/v2/haru/use-haru-voice';
 import {
   readRehearsalMode,
   writeRehearsalMode,
@@ -398,7 +405,36 @@ export function ScenarioSettingsDialog({
   const [distillOpen, setDistillOpen] = useState(false);
   const [voiceStable, setVoiceStable] = useState(readVoiceStability);
   const [rehearsalMode, setRehearsalMode] = useState<RehearsalMode>(readRehearsalMode);
+  const [inputDeviceId, setInputDeviceId] = useState(readInputDeviceId);
+  const [outputDeviceId, setOutputDeviceId] = useState(readOutputDeviceId);
+  // 设备枚举现查:标签需要麦克风权限已给过(开过一次语音对练就有)。
+  const [inputDevices, setInputDevices] = useState<ReadonlyArray<MediaDeviceInfo>>([]);
+  const [outputDevices, setOutputDevices] = useState<ReadonlyArray<MediaDeviceInfo>>([]);
+  const [deviceListEmpty, setDeviceListEmpty] = useState(false);
   const [sourceMaterial, setSourceMaterial] = useState('');
+
+  // 弹窗打开时现查设备枚举:浏览器只在麦克风权限已给过时才报设备
+  // 标签,所以列表全无名时提示先去开一次语音对练。
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void navigator.mediaDevices
+      ?.enumerateDevices?.()
+      .then((devices) => {
+        if (cancelled) return;
+        const inputs = devices.filter((device) => device.kind === 'audioinput');
+        const outputs = devices.filter((device) => device.kind === 'audiooutput');
+        setInputDevices(inputs);
+        setOutputDevices(outputs);
+        setDeviceListEmpty(inputs.length === 0 || inputs.every((device) => !device.label));
+      })
+      .catch(() => {
+        if (!cancelled) setDeviceListEmpty(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
   const [distill, setDistill] = useState<DistillState>({ status: 'idle' });
 
   const draftReaders = useRef(new Map<string, () => DraftPatch | null>());
@@ -907,6 +943,61 @@ export function ScenarioSettingsDialog({
                 </div>
                 <span className="mt-1.5 block text-[11px] leading-snug text-slate-400">
                   {t('pbl.v2.settings.rehearsalHint')}
+                </span>
+              </div>
+
+              {/* 输入/输出设备选择:枚举现查,选中的存 localStorage,
+                  下次开会话生效 */}
+              <div className="mt-3.5 border-t border-white/[0.06] pt-3">
+                <span className="block text-[13px] text-slate-200">
+                  {t('pbl.v2.settings.devicesLabel')}
+                </span>
+                <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] text-slate-400">
+                      {t('pbl.v2.settings.inputDeviceLabel')}
+                    </span>
+                    <select
+                      value={inputDeviceId ?? ''}
+                      onChange={(event) => {
+                        setInputDeviceId(event.target.value || undefined);
+                        writeInputDeviceId(event.target.value || undefined);
+                      }}
+                      className="w-full rounded-md border border-white/[0.10] bg-[#101b32] px-2 py-1.5 text-[12px] text-slate-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-300/40"
+                    >
+                      <option value="">{t('pbl.v2.settings.deviceDefault')}</option>
+                      {inputDevices.map((device) => (
+                        <option key={device.deviceId} value={device.deviceId}>
+                          {device.label || t('pbl.v2.settings.deviceUnnamed')}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] text-slate-400">
+                      {t('pbl.v2.settings.outputDeviceLabel')}
+                    </span>
+                    <select
+                      value={outputDeviceId ?? ''}
+                      onChange={(event) => {
+                        setOutputDeviceId(event.target.value || undefined);
+                        writeOutputDeviceId(event.target.value || undefined);
+                      }}
+                      className="w-full rounded-md border border-white/[0.10] bg-[#101b32] px-2 py-1.5 text-[12px] text-slate-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-300/40"
+                    >
+                      <option value="">{t('pbl.v2.settings.deviceDefault')}</option>
+                      {outputDevices.map((device) => (
+                        <option key={device.deviceId} value={device.deviceId}>
+                          {device.label || t('pbl.v2.settings.deviceUnnamed')}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <span className="mt-1.5 block text-[11px] leading-snug text-slate-400">
+                  {deviceListEmpty
+                    ? t('pbl.v2.settings.devicePermissionHint')
+                    : t('pbl.v2.settings.devicesHint')}
                 </span>
               </div>
             </SettingsSection>

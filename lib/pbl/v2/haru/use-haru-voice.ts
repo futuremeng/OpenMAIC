@@ -32,6 +32,47 @@ const log = createLogger('PBL v2 Haru Voice Hook');
  *  = 自然方差(每场状态不同)。浏览器本地偏好,不进课程数据。 */
 export const HARU_VOICE_STABILITY_KEY = 'openmaic.haru.voiceStability';
 
+/** 输入/输出设备选择:浏览器本地偏好,与声线稳定开关同层。
+ *  省略 = 系统默认。设备枚举在设置弹窗打开时现查(标签需要
+ *  麦克风权限已给过一次——开过一次语音对练就有)。 */
+export const HARU_INPUT_DEVICE_KEY = 'openmaic.haru.inputDeviceId';
+export const HARU_OUTPUT_DEVICE_KEY = 'openmaic.haru.outputDeviceId';
+
+function readDeviceKey(key: string): string | undefined {
+  try {
+    const stored = window.localStorage.getItem(key);
+    return stored === null || stored === '' ? undefined : stored;
+  } catch {
+    return undefined;
+  }
+}
+
+export function readInputDeviceId(): string | undefined {
+  return readDeviceKey(HARU_INPUT_DEVICE_KEY);
+}
+
+export function writeInputDeviceId(deviceId: string | undefined): void {
+  try {
+    if (deviceId) window.localStorage.setItem(HARU_INPUT_DEVICE_KEY, deviceId);
+    else window.localStorage.removeItem(HARU_INPUT_DEVICE_KEY);
+  } catch {
+    /* 隐私模式:本次会话内照用内存值 */
+  }
+}
+
+export function readOutputDeviceId(): string | undefined {
+  return readDeviceKey(HARU_OUTPUT_DEVICE_KEY);
+}
+
+export function writeOutputDeviceId(deviceId: string | undefined): void {
+  try {
+    if (deviceId) window.localStorage.setItem(HARU_OUTPUT_DEVICE_KEY, deviceId);
+    else window.localStorage.removeItem(HARU_OUTPUT_DEVICE_KEY);
+  } catch {
+    /* 同上 */
+  }
+}
+
 export function readVoiceStability(): boolean {
   try {
     return window.localStorage.getItem(HARU_VOICE_STABILITY_KEY) === '1';
@@ -188,6 +229,8 @@ export function useHaruVoice(): HaruVoiceSession {
     }
     const client = createHaruVoiceClient({
       chatUrl: body.chatUrl,
+      inputDeviceId: readInputDeviceId(),
+      outputDeviceId: readOutputDeviceId(),
       onStateChange: (next) => {
         if (mountedRef.current) setState(next);
       },
