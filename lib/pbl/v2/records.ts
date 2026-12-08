@@ -102,6 +102,34 @@ function messageSpeaker(
   return threadAgentId;
 }
 
+/** 存档(分叉/全新重开)归档:学习记录的一部分——那 379 条里就有语音发言。 */
+function renderForkedBranches(
+  project: PBLProjectV2,
+  audioDurations: Map<string, number>,
+  lines: string[],
+): void {
+  const branches = project.forkedBranches ?? [];
+  if (branches.length === 0) return;
+  lines.push(`## 存档(${branches.length} 份)`, '');
+  for (const branch of branches) {
+    const label =
+      branch.kind === 'full'
+        ? '全新重开存档'
+        : `从「${branch.forkMessageId ?? '?'}」分叉`;
+    lines.push(`### ${branch.createdAt} · ${label}(${branch.messages.length} 条)`, '');
+    for (const message of branch.messages) {
+      const speaker = messageSpeaker(project, branch.id, message);
+      const voiceMs = message.voiceUtteranceId
+        ? audioDurations.get(message.voiceUtteranceId)
+        : undefined;
+      const voice = voiceMs !== undefined ? ` 🎙 ${formatDuration(voiceMs)}` : '';
+      const userMark = message.roleType === 'user' ? ' 🟣' : '';
+      lines.push(`**${message.ts}${voice} ${speaker}${userMark}**`);
+      lines.push('', message.content.replace(/\n/g, '\n> ') || '〔空〕', '');
+    }
+  }
+}
+
 /** 对话记录:逐条渲染线程。语音发言带 `🎙 时长` 标记。 */
 export function renderThreadMarkdown(
   project: PBLProjectV2,
@@ -129,6 +157,7 @@ export function renderThreadMarkdown(
       lines.push('');
     }
   }
+  renderForkedBranches(project, audioDurations, lines);
   return lines.join('\n');
 }
 

@@ -65,6 +65,29 @@ describe('renderThreadMarkdown', () => {
     expect(md).not.toContain('🎙 0:00');
   });
 
+  it('存档归档进记录:分叉/全新重开的消息带语音标记', () => {
+    const project = {
+      ...makeProject(),
+      forkedBranches: [
+        {
+          id: 'br1',
+          kind: 'fork',
+          forkMessageId: 'm1',
+          createdAt: '2026-12-07T12:00:00Z',
+          messages: [voiceMessage('b-m1', 'u1')],
+        },
+      ],
+    } as unknown as PBLProjectV2;
+    const md = renderThreadMarkdown(
+      project,
+      makeLearnerState(),
+      new Map([['u1', 5_000]]),
+    );
+    expect(md).toContain('## 存档(1 份)');
+    expect(md).toContain('从「m1」分叉');
+    expect(md).toContain('🎙 0:05');
+  });
+
   it('instructor 消息在单角色情景里显示角色名(许洁线程的真实形态)', () => {
     const state = makeLearnerState({
       threads: [
