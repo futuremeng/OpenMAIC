@@ -46,6 +46,39 @@ if (process.env.TEST_LOAD_LOCAL_ENV === '1') {
 // bundles. Tests load those modules as the server does, so the marker is inert.
 vi.mock('server-only', () => ({}));
 
+// Node 22.4+ ships an experimental `localStorage` global that warns and stays
+// undefined without --localstorage-file; it shadows the jsdom environment's
+// own Storage (freshness-sync and friends clear it in beforeEach). Give the
+// suite a working in-memory one when neither provides a usable object.
+if (typeof (globalThis as Record<string, unknown>).localStorage === 'undefined') {
+  const backing = new Map<string, string>();
+  const shim = {
+    get length() {
+      return backing.size;
+    },
+    clear() {
+      backing.clear();
+    },
+    getItem(key: string) {
+      return backing.has(key) ? backing.get(key)! : null;
+    },
+    key(index: number) {
+      return [...backing.keys()][index] ?? null;
+    },
+    removeItem(key: string) {
+      backing.delete(key);
+    },
+    setItem(key: string, value: string) {
+      backing.set(key, String(value));
+    },
+  };
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: shim,
+    configurable: true,
+    writable: true,
+  });
+}
+
 // The deployment's model configuration is loaded once per process and kept on
 // globalThis (lib/server/model-config/runtime.ts), which vi.resetModules does
 // not clear. Each test starts without it, so it is read from that test's env.

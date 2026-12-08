@@ -519,6 +519,9 @@ importers:
       hyperframes:
         specifier: 0.7.107
         version: 0.7.107(@modelcontextprotocol/sdk@1.27.1(@cfworker/json-schema@4.1.1)(zod@4.3.6))(@types/node@20.19.37)
+      jsdom:
+        specifier: ^29.1.1
+        version: 29.1.1(@noble/hashes@1.8.0)(canvas@3.2.3)
       prettier:
         specifier: 3.8.1
         version: 3.8.1

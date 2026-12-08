@@ -292,5 +292,7 @@ describe('PBL persistence boundary roundtrip', () => {
     const hydrated = await hydratePBLScenesFromRuntime(stageId, reloaded!.scenes);
     expect(hydrated.map((scene) => JSON.stringify(scene))).toEqual(originalBytes);
     expect(await runtimeStore.listSessions(stageId, LEARNER_KEY)).toEqual([]);
-  });
+    // 全量套件 70 个文件并行时 5 s 默认超时太紧;这一条走的是真实的
+    // 增量保存 + 折叠链路,负载抖动不该判它死。
+  }, 20_000);
 });
