@@ -28,7 +28,6 @@ import {
   ChevronDown,
   ChevronRight,
   Drama,
-  Lightbulb,
   Loader2,
   MessageSquare,
 } from 'lucide-react';
@@ -66,6 +65,7 @@ import {
   getLiveTranscript,
   subscribeLiveTranscript,
 } from '@/lib/pbl/v2/haru/live-transcript-store';
+import { PrompterStrip } from './prompter-strip';
 import { MilestoneCard } from './eval-cards/milestone-card';
 import { CompletionCtaCard } from './eval-cards/completion-cta-card';
 import type { SubmissionEvaluationStatus } from './submission';
@@ -701,18 +701,10 @@ export function PBLV2Chat({
             stage the learner cannot click past an interaction; beats advance
             only when the engine detects they actually happened. */}
 
-        {/* Roleplay act: a single light pointer to the right-side panel, which
-            already shows this act's full brief + all its (hidden-beat) hints,
-            bound to the current act. We intentionally DON'T duplicate per-beat
-            hints / suggested-reply buttons inline: in the act model beats don't
-            advance, so an inline beat-bound strip would be frozen on the first
-            beat. The right panel is the single, act-level source of guidance. */}
-        {isRoleplay && !handoverPending && !projectCompleted && (
-          <div className="mb-2 flex items-center gap-1.5 px-1 text-[11px] leading-snug text-muted-foreground/80">
-            <Lightbulb className="h-3.5 w-3.5 shrink-0 text-violet-200/70" />
-            <span>{t('pbl.v2.chat.guidancePointer')}</span>
-          </div>
-        )}
+        {/* 提词条(卡拉OK 歌词式):输入框正上方,三态切换。
+            off 时指向右侧面板;cue/script 时显示提词器产出。
+            取代了旧的 guidancePointer 单行提示。 */}
+        {isRoleplay && !handoverPending && !projectCompleted && <PrompterStrip />}
         <div className="flex items-center gap-2 rounded-2xl border border-cyan-100/[0.13] bg-slate-700/[0.26] px-3 py-2 shadow-[0_12px_34px_rgba(6,16,34,0.28)] transition-all focus-within:border-primary/70 focus-within:bg-slate-700/[0.34] focus-within:shadow-[0_0_0_1px_rgba(157,140,255,0.28),0_16px_40px_rgba(6,16,34,0.30)]">
           <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-cyan-100/[0.12] bg-cyan-100/[0.06] text-muted-foreground">
             <MessageSquare className="h-3.5 w-3.5" />

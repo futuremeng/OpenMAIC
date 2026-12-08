@@ -1169,7 +1169,15 @@
         "generating": "생성 중…",
         "generatingHint": "상대의 발언을 기다리는 중—먼저 자기 생각을 정리하세요.",
         "failed": "프롬프터 없음. 스스로 진행.",
-        "triggeredBy": "직전 발언: \"{{text}}…\""
+        "triggeredBy": "직전 발언: \"{{text}}…\"",
+        "offLabel": "Open prompter",
+        "offHint": "No idea? The right panel has this scene's goals and hints.",
+        "idleHint": "Waiting for 许洁's first utterance…"
+      },
+      "rehearsal": {
+        "Off": "Off",
+        "Cue": "Cue",
+        "Script": "Script"
       }
     }
   },

@@ -12,10 +12,11 @@
  * 生成失败 = 面板显示「暂缺」,不阻塞答辩——提词器是扶手,不是拐杖。
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { HaruVoiceSession } from './use-haru-voice';
 import type { PBLProjectV2 } from '../types';
+import { setPrompterState, setRehearsalModeBroadcast } from './live-transcript-store';
 
 export type RehearsalMode = 'off' | 'cue' | 'script';
 
@@ -41,6 +42,8 @@ export function writeRehearsalMode(mode: RehearsalMode): void {
   } catch {
     /* 隐私模式写不进:本次会话内照用内存值 */
   }
+  // 模块级广播:输入框上方的提词条监听同步,不再靠 DOM 事件钻透。
+  setRehearsalModeBroadcast(mode);
   window.dispatchEvent(new Event(REHEARSAL_MODE_EVENT));
 }
 
@@ -76,7 +79,19 @@ export function useRehearsalPrompter(
   project: PBLProjectV2,
   active: boolean,
 ): RehearsalPrompterState {
-  const [state, setState] = useState<RehearsalPrompterState>(IDLE_STATE);
+  const [state, _setState] = useState<RehearsalPrompterState>(IDLE_STATE);
+  // 每次 setState 同步写 store:输入框上方的提词条是同一份真值的
+  // 第二个消费者,不必各自请求。
+  const setState = useCallback(
+    (next: RehearsalPrompterState | ((prev: RehearsalPrompterState) => RehearsalPrompterState)) => {
+      _setState((prev) => {
+        const resolved = typeof next === 'function' ? next(prev) : next;
+        setPrompterState(resolved);
+        return resolved;
+      });
+    },
+    [],
+  );
   const promptedRef = useRef(new Set<string>());
   // 连续两条话快速落地时,后到的 wins:代际号旧的响应作废。
   const generationRef = useRef(0);
@@ -87,8 +102,9 @@ export function useRehearsalPrompter(
       promptedRef.current = new Set();
       generationRef.current += 1;
       setState(IDLE_STATE);
+      setPrompterState(null);
     }
-  }, [mode, active]);
+  }, [mode, active, setState]);
 
   useEffect(() => {
     if (mode === 'off' || !active) return;

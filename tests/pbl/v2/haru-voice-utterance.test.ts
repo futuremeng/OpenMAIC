@@ -11,6 +11,7 @@
  * trip is the real muxer/demuxer from `haru/ogg.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetLiveStores } from '@/lib/pbl/v2/haru/live-transcript-store';
 
 import { HaruOggMuxer } from '@/lib/pbl/v2/haru/ogg';
 import {
@@ -211,6 +212,8 @@ function framed(kind: number, payload: Uint8Array): ArrayBuffer {
 }
 
 beforeEach(() => {
+  resetLiveStores();
+  resetLiveStores();
   sockets = [];
   processors = [];
   encoderOutputs = [];

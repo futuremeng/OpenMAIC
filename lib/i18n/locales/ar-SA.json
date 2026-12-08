@@ -1169,7 +1169,15 @@
         "generating": "يتولّد…",
         "generatingHint": "ما زالت تتكلم أو التوليد جارٍ—رتب أفكارك أولاً.",
         "failed": "لا موجه—تقدّم بنفسك.",
-        "triggeredBy": "بعد: «{{text}}…»"
+        "triggeredBy": "بعد: «{{text}}…»",
+        "offLabel": "Open prompter",
+        "offHint": "No idea? The right panel has this scene's goals and hints.",
+        "idleHint": "Waiting for 许洁's first utterance…"
+      },
+      "rehearsal": {
+        "Off": "Off",
+        "Cue": "Cue",
+        "Script": "Script"
       }
     }
   },

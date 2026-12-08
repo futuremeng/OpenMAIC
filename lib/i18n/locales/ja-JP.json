@@ -1169,7 +1169,15 @@
         "generating": "生成中…",
         "generatingHint": "話し相手の発言を待つか、生成中——まず自分の思路を。",
         "failed": "プロンプターなし。自分でいく。",
-        "triggeredBy": "直前の発言:「{{text}}…」"
+        "triggeredBy": "直前の発言:「{{text}}…」",
+        "offLabel": "Open prompter",
+        "offHint": "No idea? The right panel has this scene's goals and hints.",
+        "idleHint": "Waiting for 许洁's first utterance…"
+      },
+      "rehearsal": {
+        "Off": "Off",
+        "Cue": "Cue",
+        "Script": "Script"
       }
     }
   },

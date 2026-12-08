@@ -1169,7 +1169,15 @@
         "generating": "生成中…",
         "generatingHint": "许洁还在说,或提词生成中——先组织自己的思路。",
         "failed": "提词暂缺,自己来。",
-        "triggeredBy": "因许洁:「{{text}}…」"
+        "triggeredBy": "因许洁:「{{text}}…」",
+        "offLabel": "打开提词",
+        "offHint": "没有头绪?右侧面板里有这一幕的目标和提示。",
+        "idleHint": "许洁还没开口——等她的第一条话落地,这里会出提词。"
+      },
+      "rehearsal": {
+        "Off": "关",
+        "Cue": "提示",
+        "Script": "台词"
       }
     }
   },

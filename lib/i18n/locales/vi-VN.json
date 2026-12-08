@@ -1169,7 +1169,15 @@
         "generating": "Đang tạo…",
         "generatingHint": "Đang chờ phát biểu, hoặc đang tạo—tự sắp xếp ý trước.",
         "failed": "Không có prompter—tự làm.",
-        "triggeredBy": "Sau: \"{{text}}…\""
+        "triggeredBy": "Sau: \"{{text}}…\"",
+        "offLabel": "Open prompter",
+        "offHint": "No idea? The right panel has this scene's goals and hints.",
+        "idleHint": "Waiting for 许洁's first utterance…"
+      },
+      "rehearsal": {
+        "Off": "Off",
+        "Cue": "Cue",
+        "Script": "Script"
       }
     }
   },

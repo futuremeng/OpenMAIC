@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { resetLiveStores } from '@/lib/pbl/v2/haru/live-transcript-store';
 
 import {
   HARU_INPUT_DEVICE_KEY,

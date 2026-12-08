@@ -6,6 +6,7 @@
  * 重播;线程和场景缺失时安全空转,不产生野消息。
  */
 import { afterEach, describe, expect, it } from 'vitest';
+import { resetLiveStores } from '@/lib/pbl/v2/haru/live-transcript-store';
 
 import { speakableUtterances } from '@/lib/pbl/v2/haru/voice-utterances';
 

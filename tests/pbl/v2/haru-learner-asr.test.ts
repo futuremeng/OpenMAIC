@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetLiveStores } from '@/lib/pbl/v2/haru/live-transcript-store';
 
 import { createLearnerAsr, normalizeVerbatim } from '@/lib/pbl/v2/asr/learner-asr';
 import { appendLearnerUtterances, polishLearnerMessage } from '@/lib/pbl/v2/haru/voice-utterances';
@@ -51,6 +52,7 @@ function withSpeechRecognition(): FakeRecognition {
 }
 
 beforeEach(() => {
+  resetLiveStores();
   vi.useFakeTimers();
   (globalThis as Record<string, unknown>).window ??= {};
   withSpeechRecognition();

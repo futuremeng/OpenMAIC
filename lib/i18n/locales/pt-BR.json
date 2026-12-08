@@ -1169,7 +1169,15 @@
         "generating": "Gerando…",
         "generatingHint": "Ela ainda fala, ou gerando — organize suas ideias primeiro.",
         "failed": "Prompter indisponível — siga sozinho.",
-        "triggeredBy": "Após: \"{{text}}…\""
+        "triggeredBy": "Após: \"{{text}}…\"",
+        "offLabel": "Open prompter",
+        "offHint": "No idea? The right panel has this scene's goals and hints.",
+        "idleHint": "Waiting for 许洁's first utterance…"
+      },
+      "rehearsal": {
+        "Off": "Off",
+        "Cue": "Cue",
+        "Script": "Script"
       }
     }
   },

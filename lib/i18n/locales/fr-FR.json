@@ -1169,7 +1169,15 @@
         "generating": "Génération…",
         "generatingHint": "Elle parle encore, ou génération en cours — organizez vos idées.",
         "failed": "Prompteur indisponible — à vous.",
-        "triggeredBy": "Après : « {{text}}… »"
+        "triggeredBy": "Après : « {{text}}… »",
+        "offLabel": "Open prompter",
+        "offHint": "No idea? The right panel has this scene's goals and hints.",
+        "idleHint": "Waiting for 许洁's first utterance…"
+      },
+      "rehearsal": {
+        "Off": "Off",
+        "Cue": "Cue",
+        "Script": "Script"
       }
     }
   },
