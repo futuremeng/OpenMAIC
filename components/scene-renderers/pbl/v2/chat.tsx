@@ -152,6 +152,7 @@ export function PBLV2Chat({
   const [input, setInput] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollEndRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
   const autoGreetingRef = useRef<string | null>(null);
   const scenarioStageOpenerRef = useRef<string | null>(null);
   const seenMessageAgentIdRef = useRef<string | undefined>(undefined);
@@ -508,10 +509,33 @@ export function PBLV2Chat({
     el.style.height = `${Math.min(el.scrollHeight, MAX_INPUT_HEIGHT_PX)}px`;
   }, [input]);
 
+  const footerRef = useRef<HTMLElement | null>(null);
+  // 用户是否贴着底(留 80px 容差):footer 长高时只有贴底的人才该被带下去。
+  const pinnedToBottomRef = useRef(true);
+  const handleMainScroll = useCallback(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    pinnedToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  }, []);
+
   // Auto-scroll to bottom on new tokens / new messages.
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    pinnedToBottomRef.current = true;
   }, [messages, draftAssistant, submissionEvaluationStatus]);
+
+  // 提词条等 footer 内容异步长高会压缩消息区、把最后一条消息盖住——
+  // 贴底状态下 footer 尺寸一变就重新滚到底,不贴底就不动(尊重阅读)。
+  useEffect(() => {
+    const footer = footerRef.current;
+    if (!footer || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (!pinnedToBottomRef.current) return;
+      scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    });
+    observer.observe(footer);
+    return () => observer.disconnect();
+  }, []);
 
   const handleSend = () => {
     const text = input.trim();
@@ -559,7 +583,11 @@ export function PBLV2Chat({
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <main className="pbl-v2-scroll-fade flex-1 space-y-3 overflow-y-auto px-6 py-5">
+      <main
+        ref={mainRef}
+        onScroll={handleMainScroll}
+        className="pbl-v2-scroll-fade flex-1 space-y-3 overflow-y-auto px-6 py-5"
+      >
         {messages.length === 0 && !draftAssistant && !streamActive && (
           <EmptyChatPlaceholder agentName={displayName} />
         )}
@@ -690,6 +718,7 @@ export function PBLV2Chat({
       </main>
 
       <footer
+        ref={footerRef}
         className="border-t border-cyan-100/[0.11] bg-[#101b32]/82 px-4 py-3 backdrop-blur"
         onMouseMove={
           handoverPending ? (e) => setHandoverHintPos({ x: e.clientX, y: e.clientY }) : undefined
