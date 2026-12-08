@@ -943,7 +943,15 @@
         "continueError": "Unable to continue: {{error}}",
         "stillTyping": "Still typing",
         "handoverHint": "Click \"Continue to Next Stage\" to keep going.",
-        "emptyOutput": "Nenhuma nova resposta chegou desta vez. Tente novamente."
+        "emptyOutput": "Nenhuma nova resposta chegou desta vez. Tente novamente.",
+        "forkFromHere": "Ramificar daqui",
+        "restartConversation": "Recomeçar do zero",
+        "restartConfirm": "Arquivar esta conversa em \"Registros\" e recomeçar?",
+        "recordsTitle": "Registros de conversa",
+        "recordsClose": "Fechar",
+        "recordsEmpty": "Nenhum arquivo ainda — passe o mouse sobre uma mensagem e escolha \"Ramificar daqui\" ou \"Recomeçar do zero\".",
+        "recordsCount": "{n} msgs",
+        "forkedFrom": "Ramificado de \"{text}…\""
       },
       "scene": {
         "expand": "Expandir",

@@ -943,7 +943,15 @@
         "continueError": "Unable to continue: {{error}}",
         "stillTyping": "Still typing",
         "handoverHint": "Click \"Continue to Next Stage\" to keep going.",
-        "emptyOutput": "이번에는 새 응답이 없었습니다. 다시 시도해 주세요."
+        "emptyOutput": "이번에는 새 응답이 없었습니다. 다시 시도해 주세요.",
+        "forkFromHere": "여기서 분기",
+        "restartConversation": "全新 다시 시작",
+        "restartConfirm": "현재 대화를 \"대화 기록\"에 보관하고 처음부터 다시 시작할까요?",
+        "recordsTitle": "대화 기록",
+        "recordsClose": "닫기",
+        "recordsEmpty": "보관된 기록이 없습니다——메시지에 마우스를 올리고 \"여기서 분기\" 또는 \"全新 다시 시작\"을 누르세요.",
+        "recordsCount": "{n}개",
+        "forkedFrom": "\"{text}…\"에서 분기"
       },
       "scene": {
         "expand": "Expand",

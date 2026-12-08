@@ -28,8 +28,12 @@ import {
   ChevronDown,
   ChevronRight,
   Drama,
+  GitBranch,
+  History,
   Loader2,
   MessageSquare,
+  RotateCcw,
+  X,
 } from 'lucide-react';
 import { AvatarDisplay } from '@/components/ui/avatar-display';
 import { SpeechButton } from '@/components/audio/speech-button';
@@ -53,6 +57,7 @@ import {
 } from '@/lib/pbl/v2/operations/kernel/runtime-events';
 import { stripEvaluationTail } from '@/lib/pbl/v2/operations/runtime/eval-tail-parser';
 import { hasUtteranceAudio } from '@/lib/pbl/v2/haru/voice-utterances';
+import { forkConversation } from '@/lib/pbl/v2/fork';
 import { VoiceAudioBar } from './voice-audio-bar';
 import { isTaskCompletionReadyMessageContent } from '@/lib/pbl/v2/operations/kernel/task-completion';
 import { cn } from '@/lib/utils/cn';
@@ -581,6 +586,36 @@ export function PBLV2Chat({
   // the role name when there's no curated intro.
   const agentIntro = instructorIntroText(instructorRole);
 
+  // --- 对话分叉:存档 + 截断。分叉对象是当前场景的说话线程
+  // (roleplay 里是许洁的 simulator 线程,否则讲师线程)。 ---
+  const forkAgentId = isRoleplay ? PBL_SIMULATOR_AGENT_ID : instructorRole?.id;
+  const forkable = isRoleplay && !!forkAgentId && !projectCompleted && !handoverPending;
+  const [recordsOpen, setRecordsOpen] = useState(false);
+  const [expandedBranchIds, setExpandedBranchIds] = useState<Set<string>>(new Set());
+
+  const handleForkFrom = useCallback(
+    (messageId: string) => {
+      if (!forkAgentId) return;
+      onProjectChange(forkConversation(project, forkAgentId, messageId));
+    },
+    [forkAgentId, onProjectChange, project],
+  );
+
+  const handleRestartConversation = useCallback(() => {
+    if (!forkAgentId) return;
+    if (!window.confirm(t('pbl.v2.chat.restartConfirm'))) return;
+    onProjectChange(forkConversation(project, forkAgentId));
+  }, [forkAgentId, onProjectChange, project, t]);
+
+  const toggleBranchExpanded = useCallback((branchId: string) => {
+    setExpandedBranchIds((prev) => {
+      const nextSet = new Set(prev);
+      if (nextSet.has(branchId)) nextSet.delete(branchId);
+      else nextSet.add(branchId);
+      return nextSet;
+    });
+  }, []);
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <main
@@ -595,15 +630,29 @@ export function PBLV2Chat({
         {timeline.map((item) => {
           if (item.kind === 'message') {
             return (
-              <MessageBubble
-                key={item.message.id}
-                message={item.message}
-                agentName={displayName}
-                characters={scenarioCharacters}
-                agentIntro={agentIntro}
-                typewriter={taskReadyTypewriterIds.has(item.message.id)}
-                onTypewriterComplete={handleTaskReadyTypewriterComplete}
-              />
+              <div key={item.message.id} className="group/msg relative">
+                <MessageBubble
+                  message={item.message}
+                  agentName={displayName}
+                  characters={scenarioCharacters}
+                  agentIntro={agentIntro}
+                  typewriter={taskReadyTypewriterIds.has(item.message.id)}
+                  onTypewriterComplete={handleTaskReadyTypewriterComplete}
+                />
+                {/* 从这里分叉:存档整条线程,活线程截到这条发言为止——
+                    分叉点保留,之后的对话可以重来。 */}
+                {forkable && !taskReadyTypewriterIds.has(item.message.id) && (
+                  <button
+                    type="button"
+                    onClick={() => handleForkFrom(item.message.id)}
+                    title={t('pbl.v2.chat.forkFromHere')}
+                    aria-label={t('pbl.v2.chat.forkFromHere')}
+                    className="absolute -right-2 top-0 z-10 rounded-md border border-violet-300/30 bg-slate-900/90 p-1.5 text-violet-200 opacity-0 transition-opacity hover:bg-violet-500/25 group-hover/msg:opacity-100"
+                  >
+                    <GitBranch className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             );
           }
           if (item.kind === 'roleplay-history') {
@@ -730,6 +779,33 @@ export function PBLV2Chat({
             stage the learner cannot click past an interaction; beats advance
             only when the engine detects they actually happened. */}
 
+        {/* 对话分叉操作行:存档入口 + 全新重开。只在 roleplay 场景挂出。 */}
+        {forkable && (
+          <div className="mb-1.5 flex items-center justify-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => setRecordsOpen(true)}
+              className="flex items-center gap-1 rounded-md border border-cyan-100/[0.13] bg-slate-700/25 px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <History className="h-3 w-3" />
+              {t('pbl.v2.chat.recordsTitle')}
+              {(project.forkedBranches?.length ?? 0) > 0 && (
+                <span className="text-violet-300">
+                  {' '}
+                  {t('pbl.v2.chat.recordsCount', { n: project.forkedBranches!.length })}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleRestartConversation}
+              className="flex items-center gap-1 rounded-md border border-cyan-100/[0.13] bg-slate-700/25 px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <RotateCcw className="h-3 w-3" />
+              {t('pbl.v2.chat.restartConversation')}
+            </button>
+          </div>
+        )}
         {/* 提词条(卡拉OK 歌词式):输入框正上方,三态切换。
             off 时指向右侧面板;cue/script 时显示提词器产出。
             取代了旧的 guidancePointer 单行提示。 */}
@@ -794,6 +870,97 @@ export function PBLV2Chat({
           style={{ left: handoverHintPos.x + 14, top: Math.max(8, handoverHintPos.y - 34) }}
         >
           {t('pbl.v2.chat.handoverHint')}
+        </div>
+      )}
+      {/* 对话记录:分叉/重开留下的自足存档。每条可展开只读回看——
+          语音消息若还在本次页面的音频架里,回放照常可用。 */}
+      {recordsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6"
+          onClick={() => setRecordsOpen(false)}
+        >
+          <div
+            className="flex max-h-[72vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-violet-300/25 bg-[#101b32] shadow-[0_24px_60px_rgba(6,16,34,0.5)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
+              <History className="h-4 w-4 text-violet-300" />
+              <span className="flex-1 text-sm font-semibold text-violet-100">
+                {t('pbl.v2.chat.recordsTitle')}
+              </span>
+              <button
+                type="button"
+                onClick={() => setRecordsOpen(false)}
+                aria-label={t('pbl.v2.chat.recordsClose')}
+                className="rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="pbl-v2-scrollbar flex-1 space-y-2 overflow-y-auto px-4 py-3">
+              {(project.forkedBranches ?? []).length === 0 && (
+                <p className="py-6 text-center text-[12px] text-muted-foreground">
+                  {t('pbl.v2.chat.recordsEmpty')}
+                </p>
+              )}
+              {[...(project.forkedBranches ?? [])].reverse().map((branch) => {
+                const expanded = expandedBranchIds.has(branch.id);
+                const forkTarget = branch.forkMessageId
+                  ? branch.messages.find((m) => m.id === branch.forkMessageId)
+                  : undefined;
+                const forkLabel = forkTarget
+                  ? t('pbl.v2.chat.forkedFrom', {
+                      text: forkTarget.content.trim().slice(0, 24),
+                    })
+                  : t('pbl.v2.chat.restartConversation');
+                return (
+                  <div
+                    key={branch.id}
+                    className="overflow-hidden rounded-xl border border-white/10 bg-slate-800/25"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleBranchExpanded(branch.id)}
+                      aria-expanded={expanded}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left"
+                    >
+                      {branch.kind === 'full' ? (
+                        <RotateCcw className="h-3.5 w-3.5 shrink-0 text-violet-300" />
+                      ) : (
+                        <GitBranch className="h-3.5 w-3.5 shrink-0 text-violet-300" />
+                      )}
+                      <span className="min-w-0 flex-1 truncate text-[12px] text-slate-200">
+                        {forkLabel}
+                      </span>
+                      <span className="shrink-0 text-[10px] text-muted-foreground">
+                        {new Date(branch.createdAt).toLocaleString()}
+                      </span>
+                      <span className="shrink-0 text-[10px] text-muted-foreground">
+                        {t('pbl.v2.chat.recordsCount', { n: branch.messages.length })}
+                      </span>
+                      {expanded ? (
+                        <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+                      )}
+                    </button>
+                    {expanded && (
+                      <div className="space-y-2 border-t border-white/10 px-3 py-3">
+                        {branch.messages.map((m) => (
+                          <MessageBubble
+                            key={m.id}
+                            message={m}
+                            agentName={displayName}
+                            characters={scenarioCharacters}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
     </div>

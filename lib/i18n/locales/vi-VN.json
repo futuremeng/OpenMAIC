@@ -943,7 +943,15 @@
         "continueError": "Không tiếp tục được: {{error}}",
         "stillTyping": "Vẫn đang nhập",
         "handoverHint": "Bấm \"Sang giai đoạn tiếp theo\" để đi tiếp.",
-        "emptyOutput": "Lần này không có phản hồi mới. Vui lòng thử lại."
+        "emptyOutput": "Lần này không có phản hồi mới. Vui lòng thử lại.",
+        "forkFromHere": "Tách nhánh từ đây",
+        "restartConversation": "Làm lại từ đầu",
+        "restartConfirm": "Lưu cuộc trò chuyện này vào \"Lịch sử\" và bắt đầu lại từ đầu?",
+        "recordsTitle": "Lịch sử hội thoại",
+        "recordsClose": "Đóng",
+        "recordsEmpty": "Chưa có bản lưu nào — rê chuột lên tin nhắn và chọn \"Tách nhánh từ đây\" hoặc \"Làm lại từ đầu\".",
+        "recordsCount": "{n} tin",
+        "forkedFrom": "Tách nhánh từ \"{text}…\""
       },
       "scene": {
         "expand": "Mở rộng",

@@ -943,7 +943,15 @@
         "continueError": "無法繼續到下一階段：{{error}}",
         "stillTyping": "仍在輸入中",
         "handoverHint": "請先點擊「繼續到下一階段」。",
-        "emptyOutput": "這一輪沒有新的回覆，請再試一次。"
+        "emptyOutput": "這一輪沒有新的回覆，請再試一次。",
+        "forkFromHere": "從這裡分叉",
+        "restartConversation": "全新重開",
+        "restartConfirm": "把目前對話存進「對話記錄」,執行緒清空從頭開始?",
+        "recordsTitle": "對話記錄",
+        "recordsClose": "關閉",
+        "recordsEmpty": "還沒有存檔——滑鼠移到任意訊息點「從這裡分叉」,或點「全新重開」,留下第一條記錄。",
+        "recordsCount": "{n} 條",
+        "forkedFrom": "分叉自「{text}…」"
       },
       "scene": {
         "expand": "展開",

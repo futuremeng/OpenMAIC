@@ -14,6 +14,7 @@ import type {
   PBLThreadSeat as ContractPBLThreadSeat,
 } from '@openmaic/dsl';
 import type { SceneOutline } from '@/lib/types/generation';
+import type { PBLForkedBranch } from './fork';
 
 export type {
   PBLProject,
@@ -560,6 +561,9 @@ export type PBLProjectV2 = RuntimeOverlay<
     pendingHandover?: PBLHandover;
     pendingTaskCompletion?: PBLPendingTaskCompletion;
     pendingOpenTaskPriorQuizResults?: PriorQuizResult[];
+    /** 对话分叉档案:自足快照列表,见 fork.ts 的头注。
+     *  存档后活线程可截可清,档案永不受后续操作污染。 */
+    forkedBranches?: PBLForkedBranch[];
   }
 >;
 

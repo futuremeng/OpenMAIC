@@ -943,7 +943,15 @@
         "continueError": "Impossible de continuer : {{error}}",
         "stillTyping": "Toujours en train d’écrire",
         "handoverHint": "Cliquez sur « Passer à l’étape suivante » pour poursuivre.",
-        "emptyOutput": "Aucune nouvelle réponse n'est arrivée cette fois. Veuillez réessayer."
+        "emptyOutput": "Aucune nouvelle réponse n'est arrivée cette fois. Veuillez réessayer.",
+        "forkFromHere": "Doubler ici",
+        "restartConversation": "Tout relancer",
+        "restartConfirm": "Archiver cette conversation dans « Records » et repartir de zéro ?",
+        "recordsTitle": "Historique des conversations",
+        "recordsClose": "Fermer",
+        "recordsEmpty": "Aucune archive — survolez un message et choisissez « Doubler ici », ou « Tout relancer ».",
+        "recordsCount": "{n} msgs",
+        "forkedFrom": "Doublure depuis « {text}… »"
       },
       "scene": {
         "expand": "Déplier",

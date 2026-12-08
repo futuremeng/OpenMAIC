@@ -943,7 +943,15 @@
         "continueError": "No se pudo continuar: {{error}}",
         "stillTyping": "Sigue escribiendo",
         "handoverHint": "Haz clic en \"Continuar a la siguiente etapa\" para seguir.",
-        "emptyOutput": "No llegó una nueva respuesta esta vez. Inténtalo de nuevo."
+        "emptyOutput": "No llegó una nueva respuesta esta vez. Inténtalo de nuevo.",
+        "forkFromHere": "Bifurcar desde aquí",
+        "restartConversation": "Reiniciar por completo",
+        "restartConfirm": "¿Archivar esta conversación en \"Registros\" y empezar de cero?",
+        "recordsTitle": "Registros de conversación",
+        "recordsClose": "Cerrar",
+        "recordsEmpty": "Aún no hay archivos — pasa el cursor por un mensaje y elige \"Bifurcar desde aquí\" o \"Reiniciar por completo\".",
+        "recordsCount": "{n} msgs",
+        "forkedFrom": "Bifurcado de «{text}…»"
       },
       "scene": {
         "expand": "Expandir",
