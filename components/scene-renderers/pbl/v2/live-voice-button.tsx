@@ -6,16 +6,17 @@
  * 一颗状态点贯穿五个姿态,同一元素只换颜色与节奏,不跳形态——
  * 状态之间是「呼吸 → 连接脉冲 → LIVE 脉动 → 收尾」的连续演进:
  *
- *  - 未开:  灰点 2.8s 慢呼吸 —— 可用,等待激活
- *  - 连接中: 琥珀点 1.1s 快脉冲 + 轻微缩放 —— 正在够服务器
+ *  - 未开:  白点 2.4s 慢呼吸 + 同频辉光 + 按钮 8% 软光 —— 可用,
+ *           等待激活(三层动画都是纯 CSS 关键帧:实机上 LIVE 的
+ *           CSS ping 一直正常,而 motion 的关键帧动画在这页从未
+ *           跑起来过——不跟它较劲,整个按钮改用 CSS 家族)
+ *  - 连接中: 琥珀点 0.9s 快脉冲 + 轻微缩放 —— 正在够服务器
  *  - 在听:  红点脉动 + 外圈 ping —— 会话活着,麦开着
- *  - 收尾中: 紫点 2s 轻脉冲 —— 她的话轮闭合,等上行余量
+ *  - 收尾中: 紫点 1.8s 轻脉冲 —— 她的话轮闭合,等上行余量
  *  - 失败:  暗琥珀静点 + 按钮琥珀描边 —— 回到 Live,可再点
  *
  * 状态源与 `use-haru-voice` 的 `voice.state` 同一个,不存在两套真值。
  */
-
-import { motion } from 'motion/react';
 
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { cn } from '@/lib/utils/cn';
@@ -27,43 +28,58 @@ export function isVoiceLive(state: HaruVoiceState): boolean {
   return LIVE_STATES.includes(state);
 }
 
+/** 关键帧集中一处;组件实例渲染多份 <style> 也无害(浏览器按名去重)。 */
+const KEYFRAMES = `
+@keyframes openmaic-dot-breathe {
+  0%, 100% { opacity: 0.3; transform: scale(0.75); }
+  50% { opacity: 1; transform: scale(1.35); }
+}
+@keyframes openmaic-dot-glow {
+  0%, 100% { opacity: 0.2; transform: scale(0.9); }
+  50% { opacity: 0.7; transform: scale(2.2); }
+}
+@keyframes openmaic-btn-wash {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 0.08; }
+}
+@keyframes openmaic-dot-connect {
+  0%, 100% { opacity: 0.4; transform: scale(0.75); }
+  50% { opacity: 1; transform: scale(1.45); }
+}
+@keyframes openmaic-dot-drain {
+  0%, 100% { opacity: 0.55; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+`;
+
 interface DotPose {
   colorClass: string;
-  animate: Record<string, number[] | number>;
-  transition: { duration?: number; repeat?: number; ease?: 'easeInOut' };
+  animClass: string;
 }
 
 function dotPose(state: HaruVoiceState, failed: boolean): DotPose {
   if (state === 'connecting') {
-    // 连接中:琥珀点快脉冲——缩放和亮度都拉到位,一闪就能看到。
     return {
       colorClass: 'bg-amber-400',
-      animate: { opacity: [0.4, 1, 0.4], scale: [0.75, 1.45, 0.75] },
-      transition: { duration: 0.9, repeat: Infinity, ease: 'easeInOut' },
+      animClass: 'animate-[openmaic-dot-connect_0.9s_ease-in-out_infinite]',
     };
   }
   if (state === 'draining') {
     return {
       colorClass: 'bg-violet-400',
-      animate: { opacity: [0.55, 1, 0.55], scale: [0.9, 1.2, 0.9] },
-      transition: { duration: 1.8, repeat: Infinity, ease: 'easeInOut' },
+      animClass: 'animate-[openmaic-dot-drain_1.8s_ease-in-out_infinite]',
     };
   }
   if (state === 'listening') {
-    return { colorClass: 'bg-rose-400', animate: { opacity: 1, scale: 1 }, transition: {} };
+    return { colorClass: 'bg-rose-400', animClass: '' };
   }
   if (failed) {
-    return { colorClass: 'bg-amber-500/80', animate: { opacity: 1, scale: 1 }, transition: {} };
+    return { colorClass: 'bg-amber-500/80', animClass: '' };
   }
-  // 未开:呼吸要看得清——亮灰点,透明度 0.35→1 加 0.8→1.3 缩放,
-  // 配合外圈同频彽光。暗底上的 8px 点只改透明度是看不出来的。
-  // 未开:整个按钮在呼吸——背景软光 2.4s 一轮叠在 12px 亮点上。
-  // 暗底上一颗 8px 小点改透明度,扫一眼读不出来;呼吸必须是
-  // 余光学能感知的幅度。
+  // 未开:整个按钮在呼吸——12px 亮白点 + 辉光 + 本体软光,三层同频。
   return {
     colorClass: 'bg-slate-200',
-    animate: { opacity: [0.3, 1, 0.3], scale: [0.75, 1.35, 0.75] },
-    transition: { duration: 2.4, repeat: Infinity, ease: 'easeInOut' },
+    animClass: 'animate-[openmaic-dot-breathe_2.4s_ease-in-out_infinite]',
   };
 }
 
@@ -84,6 +100,7 @@ export function LiveVoiceButton({
   const draining = state === 'draining';
   const failed = !live && !!error;
   const pose = dotPose(state, failed);
+  const idle = !live && !failed;
 
   const label = !live
     ? 'Live'
@@ -113,31 +130,24 @@ export function LiveVoiceButton({
             : 'bg-[#101b32]/90 text-white/75 hover:bg-[#16233f]/90 hover:text-white',
       )}
     >
-      {!live && !failed && (
-        // 余光学能感知的那一层:背景软光 2.4s 一轮,不盯着点
-        // 也读得出「这里活着」。
-        <motion.span
-          className="pointer-events-none absolute inset-0 rounded-l-md bg-slate-200"
-          animate={{ opacity: [0, 0.08, 0] }}
-          transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-        />
+      <style dangerouslySetInnerHTML={{ __html: KEYFRAMES }} />
+      {idle && (
+        // 余光学能感知的那一层:背景软光 2.4s 一轮。
+        <span className="pointer-events-none absolute inset-0 animate-[openmaic-btn-wash_2.4s_ease-in-out_infinite] rounded-l-md bg-slate-200" />
       )}
       <span className="relative flex size-3 items-center justify-center">
         {state === 'listening' && (
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-60" />
         )}
-        {!live && !failed && (
-          // 同频彽光:呼吸不只是点在动,周围的光也在动。
-          <motion.span
-            className="absolute inline-flex size-3 rounded-full bg-slate-300/50 blur-[4px]"
-            animate={{ opacity: [0.2, 0.7, 0.2], scale: [0.9, 2.2, 0.9] }}
-            transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-          />
+        {idle && (
+          <span className="absolute inline-flex size-3 animate-[openmaic-dot-glow_2.4s_ease-in-out_infinite] rounded-full bg-slate-300/50 blur-[4px]" />
         )}
-        <motion.span
-          className={cn('relative inline-flex size-3 rounded-full', pose.colorClass)}
-          animate={pose.animate}
-          transition={pose.transition as never}
+        <span
+          className={cn(
+            'relative inline-flex size-3 rounded-full',
+            pose.colorClass,
+            pose.animClass,
+          )}
         />
       </span>
       <span className="text-[11px] font-semibold tracking-wide">{label}</span>
