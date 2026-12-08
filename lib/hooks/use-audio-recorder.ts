@@ -261,7 +261,13 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}) {
             if (!isCurrentSession(session)) return;
             setIsProcessing(false);
             setIsStarting(false);
-            log.error('Speech recognition error:', event.error);
+            // `no-speech` 是例行事件(按了麦没说话),不是故障——
+            // 错误级日志会让 dev 覆盖层弹红框吓到用户;只对真故障报 error。
+            if (event.error === 'no-speech') {
+              log.info('Speech recognition: no speech detected');
+            } else {
+              log.error('Speech recognition error:', event.error);
+            }
             let errorMessage = '语音识别失败';
 
             switch (event.error) {
