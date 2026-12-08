@@ -959,7 +959,9 @@
         "voiceConnecting": "Đang kết nối…",
         "voiceListening": "Đang nghe — cứ nói.",
         "voiceDraining": "Đang kết thúc — để cô ấy nói nốt…",
-        "voiceTooLong": "Cài đặt nhân vật quá dài: hãy rút gọn persona trong cài đặt rồi thử lại."
+        "voiceTooLong": "Cài đặt nhân vật quá dài: hãy rút gọn persona trong cài đặt rồi thử lại.",
+        "voiceStatusConnecting": "Đang kết nối…",
+        "voiceStatusDraining": "Đang thu hồi…"
       },
       "milestoneCard": {
         "title": "Nhận xét chặng",

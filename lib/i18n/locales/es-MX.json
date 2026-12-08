@@ -959,7 +959,9 @@
         "voiceConnecting": "Conectando…",
         "voiceListening": "Escuchando — adelante.",
         "voiceDraining": "Cerrando — dejando que termine…",
-        "voiceTooLong": "Los ajustes del personaje son demasiado largos: recorta la persona en los ajustes y reintenta."
+        "voiceTooLong": "Los ajustes del personaje son demasiado largos: recorta la persona en los ajustes y reintenta.",
+        "voiceStatusConnecting": "Conectando…",
+        "voiceStatusDraining": "Cerrando…"
       },
       "milestoneCard": {
         "title": "Revisión del hito",

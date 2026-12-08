@@ -959,7 +959,9 @@
         "voiceConnecting": "接続中…",
         "voiceListening": "聞いています——話し始めてください。",
         "voiceDraining": "仕上げ中——话说り終わるまでお待ちください…",
-        "voiceTooLong": "キャラクター設定が長すぎます：設定でペルソナを短くして再試行してください。"
+        "voiceTooLong": "キャラクター設定が長すぎます：設定でペルソナを短くして再試行してください。",
+        "voiceStatusConnecting": "接続中…",
+        "voiceStatusDraining": "収尾中…"
       },
       "milestoneCard": {
         "title": "ステージレビュー",

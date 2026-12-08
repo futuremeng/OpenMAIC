@@ -19,6 +19,7 @@
 import { HaruOggDemuxer } from './ogg';
 import type { PBLProjectV2 } from '../types';
 import { PBL_SIMULATOR_AGENT_ID } from '../operations/kernel/progress';
+import { trimmedPBLText } from '../readers';
 
 /** A captured utterance as the chat timeline sees it: text plus the id its
  *  audio is shelved under. */
@@ -183,6 +184,16 @@ export function appendVoiceUtterances(
  *  录音一致,含语气词);书面整理版异步到达后由
  *  `polishLearnerMessage` 补上。消息 id 就是话轮 id:整理结果按 id
  *  找回这条消息。 */
+
+/** 空转写不成条:ASR 没听到话的发言不进时间线——它的音频
+ *  也没回放价值(纯呼吸声)。过滤在折条处做,话轮本身照常被
+ *  地板规则闭合——只是不上架。 */
+export function speakableUtterances(
+  captured: ReadonlyArray<CapturedUtterance>,
+): CapturedUtterance[] {
+  return captured.filter((u) => trimmedPBLText(u.text) !== '');
+}
+
 export function appendLearnerUtterances(
   project: PBLProjectV2,
   captured: CapturedUtterance[],

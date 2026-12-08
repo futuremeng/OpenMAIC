@@ -959,7 +959,9 @@
         "voiceConnecting": "جارٍ الاتصال…",
         "voiceListening": "أستمع — تفضّل بالكلام.",
         "voiceDraining": "إنهاء — دعها تُكمل…",
-        "voiceTooLong": "إعدادات الشخصية طويلة جدًا: اختصر الشخصية في الإعدادات وأعد المحاولة."
+        "voiceTooLong": "إعدادات الشخصية طويلة جدًا: اختصر الشخصية في الإعدادات وأعد المحاولة.",
+        "voiceStatusConnecting": "اتصال…",
+        "voiceStatusDraining": "إغلاق…"
       },
       "milestoneCard": {
         "title": "تقييم المرحلة",

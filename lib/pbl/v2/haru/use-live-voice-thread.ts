@@ -21,6 +21,7 @@ import {
   appendVoiceUtterances,
   polishLearnerMessage,
   rememberUtteranceAudio,
+  speakableUtterances,
 } from './voice-utterances';
 import type { PBLProjectV2 } from '../types';
 
@@ -74,10 +75,18 @@ export function useLiveVoiceThread(
     if (fresh.length === 0) return;
     for (const u of fresh) {
       learnerShelvedRef.current.add(u.id);
+      // 空转写不成条:标进已架但不上架——ASR 没听到话的发言不进
+      // 时间线,也就不再给「整理」机会产出「(整理后: 无)」这类气泡。
       rememberUtteranceAudio(u.id, u.audio, u.durationMs); // 空音频 no-op;上行缓存到位才有声
     }
-    onProjectChange(appendLearnerUtterances(project, fresh));
-    for (const u of fresh) void polishLearnerUtterance(u.id, u.text);
+    const speakable = speakableUtterances(fresh);
+    if (speakable.length > 0) {
+      onProjectChange(appendLearnerUtterances(project, speakable));
+    }
+    // 整理只送有分量的转写:「嗯」「哦」这类短音不劳 LLM,原文即记录。
+    for (const u of speakable) {
+      if (u.text.replace(/\s/g, '').length >= 4) void polishLearnerUtterance(u.id, u.text);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voice.learnerUtterances, onProjectChange]);
 }

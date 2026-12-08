@@ -959,7 +959,9 @@
         "voiceConnecting": "Verbindung…",
         "voiceListening": "Ich höche zu — rede weiter.",
         "voiceDraining": "Abschluss — sie ausreden lassen…",
-        "voiceTooLong": "Die Charaktereinstellungen sind zu lang: persone im Einstellungen kürzen und erneut versuchen."
+        "voiceTooLong": "Die Charaktereinstellungen sind zu lang: persone im Einstellungen kürzen und erneut versuchen.",
+        "voiceStatusConnecting": "Verbinde…",
+        "voiceStatusDraining": "Abschluss…"
       },
       "milestoneCard": {
         "title": "Meilenstein-Rückblick",

@@ -27,7 +27,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronDown, ChevronUp, Hand, Mic, MicOff, Square } from 'lucide-react';
+import { ChevronDown, ChevronUp, Hand, Mic } from 'lucide-react';
 import type { PBLProjectV2 } from '@/lib/pbl/v2/types';
 import { trimmedPBLText } from '@/lib/pbl/v2/readers';
 import { useI18n } from '@/lib/hooks/use-i18n';
@@ -42,6 +42,7 @@ import {
   type RehearsalMode,
 } from '@/lib/pbl/v2/haru/use-rehearsal-prompter';
 import { RehearsalPrompterPanel, shouldShowPrompter } from '../rehearsal-prompter';
+import { LiveVoiceButton, isVoiceLive } from '../live-voice-button';
 import { SceneBackdrop } from './scene-backdrop';
 import { sanitizeSceneVisual } from './scene-types';
 
@@ -111,8 +112,7 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
   // here and the gate is `available && isRoleplay` at render time.
   const { available: voiceAvailable } = useHaruVoiceAvailability();
   const voice = useHaruVoice();
-  const voiceLive =
-    voice.state === 'connecting' || voice.state === 'listening' || voice.state === 'draining';
+  const voiceLive = isVoiceLive(voice.state);
 
   // 实时模式的两条话轮流(许洁 / 苏晚清)折进 simulator 线程——折条、
   // 上架、异步整理全在 hook 里,这里只付一行调用。
@@ -289,28 +289,15 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
             </span>
           </button>
           {/* Voice-practice toggle: shown only when a Haru server is reachable
-            and the scene has a character to voice. Mic-off while stopping. */}
+            and the scene has a character to voice. The button's label is the
+            session's real state (connecting / LIVE / draining). */}
           {voiceAvailable && character && (
-            <button
-              type="button"
-              onClick={() => (voiceLive ? void voice.stop() : void voice.start(project))}
-              title={voiceLive ? t('pbl.v2.scene.voiceStop') : t('pbl.v2.scene.voiceStart')}
-              aria-label={voiceLive ? t('pbl.v2.scene.voiceStop') : t('pbl.v2.scene.voiceStart')}
-              className={cn(
-                'flex h-[38px] w-10 shrink-0 items-center justify-center border-l border-white/[0.07] transition-colors',
-                voiceLive
-                  ? 'bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
-                  : 'bg-[#101b32]/90 text-white/70 hover:bg-[#16233f]/90 hover:text-white',
-              )}
-            >
-              {voice.state === 'draining' ? (
-                <Square className="h-4 w-4" />
-              ) : voiceLive ? (
-                <MicOff className="h-4 w-4" />
-              ) : (
-                <Mic className="h-4 w-4" />
-              )}
-            </button>
+            <LiveVoiceButton
+              state={voice.state}
+              error={voice.error ?? undefined}
+              onStart={() => void voice.start(project)}
+              onStop={() => void voice.stop()}
+            />
           )}
         </div>
       </div>

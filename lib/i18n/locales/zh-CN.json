@@ -959,7 +959,9 @@
         "voiceConnecting": "正在连接…",
         "voiceListening": "在听——请开口。",
         "voiceDraining": "收尾中——等她说完…",
-        "voiceTooLong": "角色设定太长了：请在角色设置里精简人设后重试。"
+        "voiceTooLong": "角色设定太长了：请在角色设置里精简人设后重试。",
+        "voiceStatusConnecting": "连接中…",
+        "voiceStatusDraining": "收尾中…"
       },
       "milestoneCard": {
         "title": "阶段测评",

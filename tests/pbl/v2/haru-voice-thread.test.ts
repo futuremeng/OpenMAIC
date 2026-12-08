@@ -7,6 +7,8 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { speakableUtterances } from '@/lib/pbl/v2/haru/voice-utterances';
+
 import type { PBLProjectV2 } from '@/lib/pbl/v2/types';
 import { PBL_SIMULATOR_AGENT_ID } from '@/lib/pbl/v2/operations/kernel/progress';
 import {
@@ -85,5 +87,21 @@ describe('utterance audio shelf', () => {
     expect(hasUtteranceAudio('u2')).toBe(false);
     clearUtteranceAudio();
     expect(hasUtteranceAudio('u1')).toBe(false);
+  });
+});
+
+describe('speakable utterance filter', () => {
+  it('drops empty and whitespace-only transcriptions', () => {
+    const utterances = [
+      { id: 'a', text: '我这本书是精神文化产品', audio: new Uint8Array(), durationMs: 4000 },
+      { id: 'b', text: '', audio: new Uint8Array(), durationMs: 2000 },
+      { id: 'c', text: '   ', audio: new Uint8Array(), durationMs: 1000 },
+    ];
+    expect(speakableUtterances(utterances).map((u) => u.id)).toEqual(['a']);
+  });
+
+  it('keeps a 嗯-only utterance — 原文即记录,只是不送整理', () => {
+    const utterances = [{ id: 'a', text: '嗯', audio: new Uint8Array(), durationMs: 800 }];
+    expect(speakableUtterances(utterances).map((u) => u.id)).toEqual(['a']);
   });
 });

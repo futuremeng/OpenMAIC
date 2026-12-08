@@ -959,7 +959,9 @@
         "voiceConnecting": "Connexion…",
         "voiceListening": "J’écoute — à vous.",
         "voiceDraining": "Finalisation — la laisser finir…",
-        "voiceTooLong": "Les paramètres du personnage sont trop longs : raccourcissez la persona dans les paramètres et réessayez."
+        "voiceTooLong": "Les paramètres du personnage sont trop longs : raccourcissez la persona dans les paramètres et réessayez.",
+        "voiceStatusConnecting": "Connexion…",
+        "voiceStatusDraining": "Clôture…"
       },
       "milestoneCard": {
         "title": "Bilan d’étape",

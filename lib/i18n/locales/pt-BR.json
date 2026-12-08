@@ -959,7 +959,9 @@
         "voiceConnecting": "Conectando…",
         "voiceListening": "Ouvindo — pode falar.",
         "voiceDraining": "Finalizando — deixando-a terminar…",
-        "voiceTooLong": "As configurações do personagem estão longas demais: encurte a persona nas configurações e tente de novo."
+        "voiceTooLong": "As configurações do personagem estão longas demais: encurte a persona nas configurações e tente de novo.",
+        "voiceStatusConnecting": "Conectando…",
+        "voiceStatusDraining": "Encerrando…"
       },
       "milestoneCard": {
         "title": "Milestone Review",

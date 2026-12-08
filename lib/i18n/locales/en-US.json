@@ -959,7 +959,9 @@
         "voiceConnecting": "Connecting…",
         "voiceListening": "Listening — go ahead.",
         "voiceDraining": "Wrapping up — letting her finish…",
-        "voiceTooLong": "The character settings are too long: trim the persona in Character settings and retry."
+        "voiceTooLong": "The character settings are too long: trim the persona in Character settings and retry.",
+        "voiceStatusConnecting": "Connecting…",
+        "voiceStatusDraining": "Wrapping up…"
       },
       "milestoneCard": {
         "title": "Milestone Review",
