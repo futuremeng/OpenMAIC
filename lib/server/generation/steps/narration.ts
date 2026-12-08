@@ -146,6 +146,10 @@ export async function synthesizeNarration(
           ttsVoice,
           connection.voices,
         );
+  // A self-hosted OpenAI-compatible endpoint may emit another container only
+  // (130's tts-zh: 22.05 kHz wav, no mp3 encoder); `options.format` in
+  // openmaic.yml declares it through `config.format`.
+  const providerOptions = adapterOptions(connection, ttsProviderOptions);
   const config = {
     providerId: ttsProviderId as TTSProviderId,
     modelId: resolvedModelId,
@@ -160,7 +164,10 @@ export async function synthesizeNarration(
     // The provider's own options (a VoxCPM backend, say) with the voice's.
     // A run cancels the request when it loses its lease or its course.
     signal: ctx.signal,
-    providerOptions: adapterOptions(connection, ttsProviderOptions),
+    ...(typeof providerOptions.format === 'string' && providerOptions.format
+      ? { format: providerOptions.format }
+      : {}),
+    providerOptions,
   };
 
   ctx.log.info(

@@ -405,7 +405,10 @@ async function generateOpenAITTS(
       // `pcm`, which arrives headerless, gets labelled mp3 below, and fails in
       // the client with "no supported source was found". Naming the format
       // removes the guess. Providers that ignore the field are unaffected.
-      response_format: 'mp3',
+      // A self-hosted endpoint may emit another container only (130's tts-zh
+      // emits 22.05 kHz wav); `config.format` (openmaic.yml `options.format`)
+      // declares it when the provider can't do mp3.
+      response_format: config.format || 'mp3',
     }),
     signal,
   });
