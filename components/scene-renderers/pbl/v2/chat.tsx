@@ -652,7 +652,7 @@ export function PBLV2Chat({
                     onClick={() => handleForkFrom(item.message.id)}
                     title={t('pbl.v2.chat.forkFromHere')}
                     aria-label={t('pbl.v2.chat.forkFromHere')}
-                    className="absolute -right-2 top-0 z-10 rounded-md border border-violet-300/30 bg-slate-900/90 p-1.5 text-violet-200 opacity-0 transition-opacity hover:bg-violet-500/25 group-hover/msg:opacity-100"
+                    className="absolute -right-2 top-0 z-10 rounded-md border border-violet-300/30 bg-popover/95 p-1.5 text-foreground opacity-0 transition-opacity hover:bg-violet-500/25 group-hover/msg:opacity-100"
                   >
                     <GitBranch className="h-3.5 w-3.5" />
                   </button>
@@ -757,7 +757,7 @@ export function PBLV2Chat({
         )}
 
         {error && (
-          <div className="flex items-start justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/15 px-3 py-2 text-xs text-red-200">
+          <div className="flex items-start justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/15 px-3 py-2 text-xs text-foreground/90">
             <span>{error}</span>
             <button
               onClick={clearError}
@@ -773,7 +773,7 @@ export function PBLV2Chat({
 
       <footer
         ref={footerRef}
-        className="border-t border-cyan-100/[0.11] bg-[#101b32]/82 px-4 py-3 backdrop-blur"
+        className="border-t border-border bg-popover/82 px-4 py-3 backdrop-blur"
         onMouseMove={
           handoverPending ? (e) => setHandoverHintPos({ x: e.clientX, y: e.clientY }) : undefined
         }
@@ -790,7 +790,7 @@ export function PBLV2Chat({
             <button
               type="button"
               onClick={() => setRecordsOpen(true)}
-              className="flex items-center gap-1 rounded-md border border-cyan-100/[0.13] bg-slate-700/25 px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+              className="flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
             >
               <History className="h-3 w-3" />
               {t('pbl.v2.chat.recordsTitle')}
@@ -804,7 +804,7 @@ export function PBLV2Chat({
             <button
               type="button"
               onClick={handleRestartConversation}
-              className="flex items-center gap-1 rounded-md border border-cyan-100/[0.13] bg-slate-700/25 px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+              className="flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
             >
               <RotateCcw className="h-3 w-3" />
               {t('pbl.v2.chat.restartConversation')}
@@ -816,8 +816,8 @@ export function PBLV2Chat({
             off 时指向右侧面板;cue/script 时显示提词器产出。
             取代了旧的 guidancePointer 单行提示。 */}
         {isRoleplay && !handoverPending && !projectCompleted && <PrompterStrip />}
-        <div className="flex items-center gap-2 rounded-2xl border border-cyan-100/[0.13] bg-slate-700/[0.26] px-3 py-2 shadow-[0_12px_34px_rgba(6,16,34,0.28)] transition-all focus-within:border-primary/70 focus-within:bg-slate-700/[0.34] focus-within:shadow-[0_0_0_1px_rgba(74, 150, 121,0.28),0_16px_40px_rgba(6,16,34,0.30)]">
-          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-cyan-100/[0.12] bg-cyan-100/[0.06] text-muted-foreground">
+        <div className="flex items-center gap-2 rounded-2xl border border-border bg-muted/40 px-3 py-2 shadow-[0_12px_34px_rgba(6,16,34,0.28)] transition-all focus-within:border-primary/70 focus-within:bg-muted/40 focus-within:shadow-[0_0_0_1px_rgba(74, 150, 121,0.28),0_16px_40px_rgba(6,16,34,0.30)]">
+          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-foreground/[0.06] text-muted-foreground">
             <MessageSquare className="h-3.5 w-3.5" />
           </div>
           <textarea
@@ -872,7 +872,7 @@ export function PBLV2Chat({
       </footer>
       {handoverPending && handoverHintPos && (
         <div
-          className="pointer-events-none fixed z-50 max-w-[220px] rounded-md border border-violet-300/40 bg-slate-900/95 px-2.5 py-1.5 text-[11px] font-medium text-violet-100 shadow-[0_8px_24px_rgba(6,16,34,0.45)]"
+          className="pointer-events-none fixed z-50 max-w-[220px] rounded-md border border-violet-300/40 bg-popover/95 px-2.5 py-1.5 text-[11px] font-medium text-foreground/90 shadow-[0_8px_24px_rgba(6,16,34,0.45)]"
           style={{ left: handoverHintPos.x + 14, top: Math.max(8, handoverHintPos.y - 34) }}
         >
           {t('pbl.v2.chat.handoverHint')}
@@ -886,12 +886,12 @@ export function PBLV2Chat({
           onClick={() => setRecordsOpen(false)}
         >
           <div
-            className="flex max-h-[72vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-violet-300/25 bg-[#101b32] shadow-[0_24px_60px_rgba(6,16,34,0.5)]"
+            className="flex max-h-[72vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-violet-300/25 bg-popover shadow-[0_24px_60px_rgba(6,16,34,0.5)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
+            <div className="flex items-center gap-2 border-b border-border px-4 py-3">
               <History className="h-4 w-4 text-violet-300" />
-              <span className="flex-1 text-sm font-semibold text-violet-100">
+              <span className="flex-1 text-sm font-semibold text-foreground/90">
                 {t('pbl.v2.chat.recordsTitle')}
               </span>
               <button
@@ -922,7 +922,7 @@ export function PBLV2Chat({
                 return (
                   <div
                     key={branch.id}
-                    className="overflow-hidden rounded-xl border border-white/10 bg-slate-800/25"
+                    className="overflow-hidden rounded-xl border border-border bg-muted/50"
                   >
                     <button
                       type="button"
@@ -935,7 +935,7 @@ export function PBLV2Chat({
                       ) : (
                         <GitBranch className="h-3.5 w-3.5 shrink-0 text-violet-300" />
                       )}
-                      <span className="min-w-0 flex-1 truncate text-[12px] text-slate-200">
+                      <span className="min-w-0 flex-1 truncate text-[12px] text-foreground/90">
                         {forkLabel}
                       </span>
                       <span className="shrink-0 text-[10px] text-muted-foreground">
@@ -951,7 +951,7 @@ export function PBLV2Chat({
                       )}
                     </button>
                     {expanded && (
-                      <div className="space-y-2 border-t border-white/10 px-3 py-3">
+                      <div className="space-y-2 border-t border-border px-3 py-3">
                         {branch.messages.map((m) => (
                           <MessageBubble
                             key={m.id}
@@ -1066,7 +1066,7 @@ function StreamingDraft({
   if (simPhase === 'narration') {
     return (
       <div className="flex justify-center py-1.5">
-        <div className="flex items-center gap-2 rounded-xl border border-cyan-100/[0.10] bg-slate-100/[0.05] px-4 py-2 text-[13px] italic text-muted-foreground">
+        <div className="flex items-center gap-2 rounded-xl border border-border bg-slate-100/[0.05] px-4 py-2 text-[13px] italic text-muted-foreground">
           <span>{t('pbl.v2.chat.narrating')}</span>
           <ThinkingDots />
         </div>
@@ -1127,7 +1127,7 @@ function StreamingDraft({
   if (status === 'eval-final') {
     return (
       <div className="space-y-3">
-        <div className="animate-in fade-in-0 rounded-xl border border-cyan-100/[0.12] bg-slate-800/[0.48] px-4 py-3 text-sm shadow-[0_12px_30px_rgba(6,16,34,0.22)] duration-300">
+        <div className="animate-in fade-in-0 rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm shadow-[0_12px_30px_rgba(6,16,34,0.22)] duration-300">
           <div className="mb-1 text-[10px] uppercase text-muted-foreground">{label}</div>
           {hasTokens ? (
             <MarkdownText content={streamingEvaluationPreview(displayDraft)} />
@@ -1185,13 +1185,13 @@ function RoleplayHistoryBlock({
         aria-expanded={open}
         className="flex w-full items-center gap-2 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-violet-500/[0.10]"
       >
-        <Drama className="h-4 w-4 shrink-0 text-violet-200/90" />
+        <Drama className="h-4 w-4 shrink-0 text-foreground/90" />
         <span className="flex-1 text-sm font-semibold text-violet-50">{title}</span>
-        <span className="text-[11px] text-violet-200/70">{messages.length}</span>
+        <span className="text-[11px] text-foreground/70">{messages.length}</span>
         {open ? (
-          <ChevronDown className="h-4 w-4 shrink-0 text-violet-200/80" />
+          <ChevronDown className="h-4 w-4 shrink-0 text-foreground/80" />
         ) : (
-          <ChevronRight className="h-4 w-4 shrink-0 text-violet-200/80" />
+          <ChevronRight className="h-4 w-4 shrink-0 text-foreground/80" />
         )}
       </button>
       {open && (
@@ -1231,7 +1231,7 @@ function MessageBubble({
     if (!narration) return null;
     return (
       <div className="flex justify-center py-1.5">
-        <div className="max-w-[82%] rounded-xl border border-cyan-100/[0.10] bg-slate-100/[0.05] px-4 py-2 text-center text-[13px] italic leading-relaxed text-muted-foreground">
+        <div className="max-w-[82%] rounded-xl border border-border bg-slate-100/[0.05] px-4 py-2 text-center text-[13px] italic leading-relaxed text-muted-foreground">
           {narration}
         </div>
       </div>
@@ -1252,7 +1252,7 @@ function MessageBubble({
       <div className="flex justify-start">
         <CharacterAvatar character={character} name={name} />
         <div className="ml-2 max-w-[85%] rounded-2xl border border-amber-200/20 bg-amber-100/[0.06] px-4 py-3 text-sm text-card-foreground shadow-[0_12px_30px_rgba(6,16,34,0.22)]">
-          <div className="mb-1 flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-amber-200/80">
+          <div className="mb-1 flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-foreground/80">
             <span>{name}</span>
             {replayable && message.voiceUtteranceId && (
               <VoiceAudioBar utteranceId={message.voiceUtteranceId} tone="amber" />
@@ -1321,7 +1321,7 @@ function MessageBubble({
           )}
         >
           {replayable && message.voiceUtteranceId && (
-            <div className="-ml-1.5 mb-2 border-b border-white/15 pb-2">
+            <div className="-ml-1.5 mb-2 border-b border-border pb-2">
               <VoiceAudioBar utteranceId={message.voiceUtteranceId} tone="violet" />
             </div>
           )}
@@ -1471,7 +1471,7 @@ function InstructorAvatar({
       </div>
       <div
         role="tooltip"
-        className="pointer-events-none absolute left-0 top-full z-50 mt-2 w-max max-w-xs whitespace-normal rounded-lg bg-neutral-900 px-3.5 py-2.5 text-xs leading-relaxed text-neutral-100 opacity-0 shadow-xl transition-opacity duration-100 group-hover:opacity-100"
+        className="pointer-events-none absolute left-0 top-full z-50 mt-2 w-max max-w-xs whitespace-normal rounded-lg bg-popover px-3.5 py-2.5 text-xs leading-relaxed text-foreground/90 opacity-0 shadow-xl transition-opacity duration-100 group-hover:opacity-100"
       >
         {agentIntro}
       </div>
@@ -1503,7 +1503,7 @@ function CharacterAvatar({
   }
   return (
     <div
-      className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-200/40 bg-gradient-to-br from-amber-300/30 to-rose-300/25 text-xs font-semibold text-amber-100 shadow-[0_0_22px_rgba(251,191,36,0.18)]"
+      className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-200/40 bg-gradient-to-br from-amber-300/30 to-rose-300/25 text-xs font-semibold text-foreground/90 shadow-[0_0_22px_rgba(251,191,36,0.18)]"
       title={name}
       aria-hidden="true"
     >

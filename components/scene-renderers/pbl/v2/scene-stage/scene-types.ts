@@ -25,8 +25,12 @@ export interface SanitizedSceneVisual {
   readonly caption?: string;
 }
 
-/** Neutral fallback palette (used when sceneVisual is absent/invalid). */
-const FALLBACK = { bg1: '#26244a', bg2: '#1a1934', accent: '#9d8cff' } as const;
+/** 武大 VI 的舞台底——珞珈蓝夜/珞珈蓝昼两套,珞珈绿/珞珈绿亮版作光晕。
+ *  课程数据没写 bg1/bg2 时按明暗选这套;写了就用课程自己的。 */
+const FALLBACK = {
+  dark: { bg1: '#0d2240', bg2: '#001b40', accent: '#4a9679' },
+  light: { bg1: '#d9e6f2', bg2: '#c2d5e9', accent: '#115740' },
+} as const;
 
 const HEX = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
@@ -37,16 +41,20 @@ function hex(value: unknown, fallback: string): string {
 
 /** Coerce a (possibly missing/malformed) sceneVisual into render-safe values.
  *  Always returns a complete, valid object — never throws. */
-export function sanitizeSceneVisual(visual: PBLSceneVisual | undefined): SanitizedSceneVisual {
+export function sanitizeSceneVisual(
+  visual: PBLSceneVisual | undefined,
+  dark = true,
+): SanitizedSceneVisual {
+  const fb = dark ? FALLBACK.dark : FALLBACK.light;
   const motifs = (visual?.motifs ?? [])
     .map((m) => (typeof m === 'string' ? m.trim() : ''))
     .filter((m) => m.length > 0 && m.length <= 8)
     .slice(0, 4);
   const caption = trimmedPBLText(visual?.caption);
   return {
-    bg1: hex(visual?.bg1, FALLBACK.bg1),
-    bg2: hex(visual?.bg2, FALLBACK.bg2),
-    accent: hex(visual?.accent, FALLBACK.accent),
+    bg1: hex(visual?.bg1, fb.bg1),
+    bg2: hex(visual?.bg2, fb.bg2),
+    accent: hex(visual?.accent, fb.accent),
     motifs,
     caption: caption && caption.length > 0 ? caption.slice(0, 80) : undefined,
   };

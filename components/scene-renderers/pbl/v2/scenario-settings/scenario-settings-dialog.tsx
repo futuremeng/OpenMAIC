@@ -33,7 +33,7 @@
  * frame's `z-[120]`.
  *
  * Visual language mirrors scenario-briefing.tsx: dark slate/cyan cards,
- * `rounded-xl`, `border-cyan-100/[0.12]`. The dialog opens from the
+ * `rounded-xl`, `border-border`. The dialog opens from the
  * always-dark workspace and the theme-neutral hero, so the surface carries its
  * own dark treatment rather than relying on host theme tokens.
  */
@@ -110,7 +110,7 @@ type RegisterDraft = (key: string, read: () => DraftPatch | null) => () => void;
 // ─── Draft field ──────────────────────────────────────────────────────────────
 
 const FIELD_CONTROL_CLASS =
-  'w-full min-w-0 rounded-[10px] border border-cyan-100/[0.14] bg-slate-950/50 px-3 py-2 text-[12.5px] leading-relaxed text-slate-100 outline-none transition-colors placeholder:text-slate-500 focus:border-cyan-300/40 focus:ring-1 focus:ring-cyan-300/20';
+  'w-full min-w-0 rounded-[10px] border border-border bg-slate-950/50 px-3 py-2 text-[12.5px] leading-relaxed text-foreground/90 outline-none transition-colors placeholder:text-slate-500 focus:border-cyan-300/40 focus:ring-1 focus:ring-cyan-300/20';
 
 interface DraftFieldProps {
   readonly draftKey: string;
@@ -192,7 +192,7 @@ function DraftField({
     <div className="flex min-w-0 flex-col gap-1.5">
       <label
         htmlFor={fieldId}
-        className="text-[11.5px] font-semibold tracking-[0.01em] text-cyan-200/80"
+        className="text-[11.5px] font-semibold tracking-[0.01em] text-foreground/80"
       >
         {label}
       </label>
@@ -201,9 +201,9 @@ function DraftField({
       ) : (
         <input {...sharedProps} type="text" className={FIELD_CONTROL_CLASS} />
       )}
-      {hint && <span className="text-[10.5px] leading-snug text-slate-400/80">{hint}</span>}
+      {hint && <span className="text-[10.5px] leading-snug text-foreground/55/80">{hint}</span>}
       {multiline && maxLength != null && (
-        <span className="self-end text-[10px] text-slate-400/70">
+        <span className="self-end text-[10px] text-foreground/55/70">
           {draft.length} / {maxLength}
         </span>
       )}
@@ -225,12 +225,12 @@ function SettingsSection({
   readonly children: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-cyan-100/[0.12] bg-slate-800/[0.46] p-4 shadow-[0_12px_30px_rgba(6,16,34,0.20)]">
-      <div className="mb-2.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-cyan-200/80">
+    <section className="rounded-xl border border-border bg-muted/50 p-4 shadow-[0_12px_30px_rgba(6,16,34,0.20)]">
+      <div className="mb-2.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-foreground/80">
         {icon}
         <span>{label}</span>
       </div>
-      {hint && <p className="mb-3 text-[11px] leading-snug text-slate-400">{hint}</p>}
+      {hint && <p className="mb-3 text-[11px] leading-snug text-foreground/55">{hint}</p>}
       {children}
     </section>
   );
@@ -298,15 +298,15 @@ function DistillPreview({
   const beatObjectives = result.beatObjectives ?? [];
 
   return (
-    <div className="space-y-3 rounded-lg border border-cyan-100/[0.12] bg-slate-900/40 p-3">
+    <div className="space-y-3 rounded-lg border border-border bg-slate-900/40 p-3">
       <div className="flex min-w-0 items-center justify-between gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-cyan-200/80">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-foreground/80">
           {t('pbl.v2.settings.distillPreviewTitle')}
         </span>
         <button
           type="button"
           onClick={() => onApply(result)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-violet-300/35 bg-violet-500/15 px-3 py-1.5 text-[12px] font-semibold text-violet-100 transition-colors hover:bg-violet-500/25"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-violet-300/35 bg-violet-500/15 px-3 py-1.5 text-[12px] font-semibold text-foreground/90 transition-colors hover:bg-violet-500/25"
         >
           <Sparkles className="h-3.5 w-3.5" />
           {t('pbl.v2.settings.distillApply')}
@@ -315,8 +315,8 @@ function DistillPreview({
       <dl className="space-y-2">
         {rows.map(([label, text]) => (
           <div key={label}>
-            <dt className="text-[10.5px] font-semibold text-slate-400">{label}</dt>
-            <dd className="whitespace-pre-wrap text-[12px] leading-relaxed text-slate-200">
+            <dt className="text-[10.5px] font-semibold text-foreground/55">{label}</dt>
+            <dd className="whitespace-pre-wrap text-[12px] leading-relaxed text-foreground/90">
               {text}
             </dd>
           </div>
@@ -325,10 +325,10 @@ function DistillPreview({
       {sampleLines.length > 0 && (
         <div className="space-y-1.5">
           <div className="flex min-w-0 flex-wrap items-baseline gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-cyan-200/80">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-foreground/80">
               {t('pbl.v2.settings.distillSampleLines')}
             </span>
-            <span className="text-[10px] text-slate-400/80">
+            <span className="text-[10px] text-foreground/55/80">
               {t('pbl.v2.settings.distillSampleLinesHint')}
             </span>
           </div>
@@ -336,7 +336,7 @@ function DistillPreview({
             {sampleLines.map((line, index) => (
               <li
                 key={index}
-                className="rounded-md border border-cyan-100/[0.08] bg-slate-800/40 px-2.5 py-1.5 text-[11.5px] leading-relaxed text-slate-300"
+                className="rounded-md border border-border bg-muted/50 px-2.5 py-1.5 text-[11.5px] leading-relaxed text-slate-300"
               >
                 {line}
               </li>
@@ -346,17 +346,17 @@ function DistillPreview({
       )}
       {beatObjectives.length > 0 && (
         <div className="space-y-1.5">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-cyan-200/80">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-foreground/80">
             {t('pbl.v2.settings.distillBeatObjectives')}
           </span>
           <ul className="space-y-1">
             {beatObjectives.map((suggestion) => (
               <li
                 key={suggestion.beatIndex}
-                className="rounded-md border border-cyan-100/[0.08] bg-slate-800/40 px-2.5 py-1.5"
+                className="rounded-md border border-border bg-muted/50 px-2.5 py-1.5"
               >
                 <span
-                  className="block truncate text-[10.5px] text-slate-400"
+                  className="block truncate text-[10.5px] text-foreground/55"
                   title={beatTitles[suggestion.beatIndex]}
                 >
                   {beatTitles[suggestion.beatIndex]}
@@ -370,7 +370,7 @@ function DistillPreview({
         </div>
       )}
       {result.notes && (
-        <p className="text-[11px] leading-snug text-slate-400">
+        <p className="text-[11px] leading-snug text-foreground/55">
           <span className="font-semibold">{t('pbl.v2.settings.distillNotes')}: </span>
           {result.notes}
         </p>
@@ -707,16 +707,16 @@ export function ScenarioSettingsDialog({
         showCloseButton={false}
         container={portalContainer}
         overlayClassName="bg-slate-950/55 backdrop-blur-sm"
-        className="w-full max-w-[calc(100vw-2rem)] gap-0 overflow-hidden bg-slate-900 p-0 text-slate-100 shadow-[0_30px_80px_rgba(2,8,23,0.55)] ring-1 ring-cyan-100/[0.14] sm:max-w-[620px]"
+        className="w-full max-w-[calc(100vw-2rem)] gap-0 overflow-hidden bg-slate-900 p-0 text-foreground/90 shadow-[0_30px_80px_rgba(2,8,23,0.55)] ring-1 ring-cyan-100/[0.14] sm:max-w-[620px]"
       >
         <DialogTitle className="sr-only">{t('pbl.v2.settings.dialogTitle')}</DialogTitle>
         <div className="flex max-h-[min(80vh,760px)] min-h-0 w-full min-w-0 flex-col">
-          <header className="flex min-w-0 items-center justify-between gap-3 border-b border-cyan-100/[0.12] bg-slate-900/60 px-5 py-3.5">
+          <header className="flex min-w-0 items-center justify-between gap-3 border-b border-border bg-slate-900/60 px-5 py-3.5">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-cyan-200/25 bg-cyan-100/[0.08] text-cyan-200">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-cyan-200/25 bg-foreground/[0.08] text-foreground/90">
                 <Settings2 className="h-3.5 w-3.5" />
               </span>
-              <h3 className="truncate text-sm font-semibold text-slate-100">
+              <h3 className="truncate text-sm font-semibold text-foreground/90">
                 {t('pbl.v2.settings.dialogTitle')}
               </h3>
             </div>
@@ -724,7 +724,7 @@ export function ScenarioSettingsDialog({
               data-testid="scenario-settings-dialog-close"
               aria-label={t('common.close')}
               title={t('common.close')}
-              className="grid size-7 shrink-0 place-items-center rounded-md text-slate-400 transition-colors hover:bg-white/[0.08] hover:text-slate-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-300/40"
+              className="grid size-7 shrink-0 place-items-center rounded-md text-foreground/55 transition-colors hover:bg-foreground/[0.08] hover:text-foreground/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-300/40"
             >
               <X className="size-4" />
             </DialogClose>
@@ -899,18 +899,18 @@ export function ScenarioSettingsDialog({
                   className="mt-0.5 size-4 accent-cyan-400"
                 />
                 <span className="min-w-0">
-                  <span className="block text-[13px] text-slate-200">
+                  <span className="block text-[13px] text-foreground/90">
                     {t('pbl.v2.settings.voiceStabilityLabel')}
                   </span>
-                  <span className="mt-0.5 block text-[11px] leading-snug text-slate-400">
+                  <span className="mt-0.5 block text-[11px] leading-snug text-foreground/55">
                     {t('pbl.v2.settings.voiceStabilityHint')}
                   </span>
                 </span>
               </label>
 
               {/* 排练模式三档选择器:语音会话进行中生效 */}
-              <div className="mt-3.5 border-t border-white/[0.06] pt-3">
-                <span className="block text-[13px] text-slate-200">
+              <div className="mt-3.5 border-t border-border pt-3">
+                <span className="block text-[13px] text-foreground/90">
                   {t('pbl.v2.settings.rehearsalLabel')}
                 </span>
                 <div
@@ -931,8 +931,8 @@ export function ScenarioSettingsDialog({
                       className={cn(
                         'flex-1 rounded-md px-2 py-1.5 text-[12px] transition-colors',
                         rehearsalMode === option
-                          ? 'bg-violet-500/25 text-violet-100 ring-1 ring-violet-400/40'
-                          : 'bg-white/[0.04] text-slate-400 hover:bg-white/[0.08] hover:text-slate-200',
+                          ? 'bg-violet-500/25 text-foreground/90 ring-1 ring-violet-400/40'
+                          : 'bg-foreground/[0.04] text-foreground/55 hover:bg-foreground/[0.08] hover:text-foreground/90',
                       )}
                     >
                       {t(
@@ -941,20 +941,20 @@ export function ScenarioSettingsDialog({
                     </button>
                   ))}
                 </div>
-                <span className="mt-1.5 block text-[11px] leading-snug text-slate-400">
+                <span className="mt-1.5 block text-[11px] leading-snug text-foreground/55">
                   {t('pbl.v2.settings.rehearsalHint')}
                 </span>
               </div>
 
               {/* 输入/输出设备选择:枚举现查,选中的存 localStorage,
                   下次开会话生效 */}
-              <div className="mt-3.5 border-t border-white/[0.06] pt-3">
-                <span className="block text-[13px] text-slate-200">
+              <div className="mt-3.5 border-t border-border pt-3">
+                <span className="block text-[13px] text-foreground/90">
                   {t('pbl.v2.settings.devicesLabel')}
                 </span>
                 <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
                   <label className="block">
-                    <span className="mb-1 block text-[11px] text-slate-400">
+                    <span className="mb-1 block text-[11px] text-foreground/55">
                       {t('pbl.v2.settings.inputDeviceLabel')}
                     </span>
                     <select
@@ -963,7 +963,7 @@ export function ScenarioSettingsDialog({
                         setInputDeviceId(event.target.value || undefined);
                         writeInputDeviceId(event.target.value || undefined);
                       }}
-                      className="w-full rounded-md border border-white/[0.10] bg-[#101b32] px-2 py-1.5 text-[12px] text-slate-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-300/40"
+                      className="w-full rounded-md border border-border bg-popover px-2 py-1.5 text-[12px] text-foreground/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-300/40"
                     >
                       <option value="">{t('pbl.v2.settings.deviceDefault')}</option>
                       {inputDevices.map((device) => (
@@ -974,7 +974,7 @@ export function ScenarioSettingsDialog({
                     </select>
                   </label>
                   <label className="block">
-                    <span className="mb-1 block text-[11px] text-slate-400">
+                    <span className="mb-1 block text-[11px] text-foreground/55">
                       {t('pbl.v2.settings.outputDeviceLabel')}
                     </span>
                     <select
@@ -983,7 +983,7 @@ export function ScenarioSettingsDialog({
                         setOutputDeviceId(event.target.value || undefined);
                         writeOutputDeviceId(event.target.value || undefined);
                       }}
-                      className="w-full rounded-md border border-white/[0.10] bg-[#101b32] px-2 py-1.5 text-[12px] text-slate-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-300/40"
+                      className="w-full rounded-md border border-border bg-popover px-2 py-1.5 text-[12px] text-foreground/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-300/40"
                     >
                       <option value="">{t('pbl.v2.settings.deviceDefault')}</option>
                       {outputDevices.map((device) => (
@@ -994,7 +994,7 @@ export function ScenarioSettingsDialog({
                     </select>
                   </label>
                 </div>
-                <span className="mt-1.5 block text-[11px] leading-snug text-slate-400">
+                <span className="mt-1.5 block text-[11px] leading-snug text-foreground/55">
                   {deviceListEmpty
                     ? t('pbl.v2.settings.devicePermissionHint')
                     : t('pbl.v2.settings.devicesHint')}
@@ -1009,7 +1009,7 @@ export function ScenarioSettingsDialog({
               hint={t('pbl.v2.settings.beatsIntro')}
             >
               {roleplayActs.length === 0 ? (
-                <p className="text-[11px] leading-snug text-slate-400">
+                <p className="text-[11px] leading-snug text-foreground/55">
                   {t('pbl.v2.settings.beatsEmpty')}
                 </p>
               ) : (
@@ -1017,21 +1017,21 @@ export function ScenarioSettingsDialog({
                   {roleplayActs.map((act, actIndex) => (
                     <div key={act.milestoneId} className="space-y-2">
                       <div className="flex min-w-0 items-center gap-2">
-                        <span className="shrink-0 rounded-full border border-violet-200/25 bg-violet-100/[0.08] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-violet-200/90">
+                        <span className="shrink-0 rounded-full border border-violet-200/25 bg-violet-100/[0.08] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-foreground/90">
                           {t('pbl.v2.settings.actLabel', { index: actIndex + 1 })}
                         </span>
                         <span
-                          className="min-w-0 truncate text-[12px] font-semibold text-slate-200"
+                          className="min-w-0 truncate text-[12px] font-semibold text-foreground/90"
                           title={act.milestoneTitle}
                         >
                           {act.milestoneTitle}
                         </span>
                       </div>
-                      <div className="space-y-2 border-l border-cyan-100/[0.10] pl-3">
+                      <div className="space-y-2 border-l border-border pl-3">
                         {act.beats.map((beat) => (
                           <div
                             key={beat.microtaskId}
-                            className="rounded-lg border border-cyan-100/[0.10] bg-slate-700/[0.22] p-2.5"
+                            className="rounded-lg border border-border bg-muted/40 p-2.5"
                           >
                             <p
                               className="mb-1.5 truncate text-[11px] font-medium text-slate-300"
@@ -1065,32 +1065,32 @@ export function ScenarioSettingsDialog({
             </SettingsSection>
 
             {/* 蒸馏素材 — collapsible sub-flow */}
-            <section className="overflow-hidden rounded-xl border border-cyan-100/[0.12] bg-slate-800/[0.46] shadow-[0_12px_30px_rgba(6,16,34,0.20)]">
+            <section className="overflow-hidden rounded-xl border border-border bg-muted/50 shadow-[0_12px_30px_rgba(6,16,34,0.20)]">
               <button
                 type="button"
                 onClick={() => setDistillOpen((value) => !value)}
                 aria-expanded={distillOpen}
-                className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-300/40"
+                className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-foreground/[0.03] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-300/40"
               >
-                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-cyan-200/80">
+                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-foreground/80">
                   <FlaskConical className="h-3 w-3" />
                   {t('pbl.v2.settings.distillSectionTitle')}
                 </span>
                 <ChevronDown
                   className={cn(
-                    'h-4 w-4 shrink-0 text-slate-400 transition-transform',
+                    'h-4 w-4 shrink-0 text-foreground/55 transition-transform',
                     distillOpen && 'rotate-180',
                   )}
                 />
               </button>
               {distillOpen && (
-                <div className="space-y-3 border-t border-cyan-100/[0.10] p-4">
-                  <p className="text-[11px] leading-snug text-slate-400">
+                <div className="space-y-3 border-t border-border p-4">
+                  <p className="text-[11px] leading-snug text-foreground/55">
                     {t('pbl.v2.settings.distillIntro')}
                   </p>
                   <label
                     htmlFor="scenario-settings-source-material"
-                    className="text-[11.5px] font-semibold tracking-[0.01em] text-cyan-200/80"
+                    className="text-[11.5px] font-semibold tracking-[0.01em] text-foreground/80"
                   >
                     {t('pbl.v2.settings.sourceMaterialLabel')}
                   </label>
@@ -1107,7 +1107,7 @@ export function ScenarioSettingsDialog({
                       type="button"
                       onClick={() => void runDistill()}
                       disabled={busy || !sourceMaterial.trim()}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-300/30 bg-cyan-400/10 px-3 py-1.5 text-[12px] font-semibold text-cyan-100 transition-colors hover:bg-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-300/30 bg-cyan-400/10 px-3 py-1.5 text-[12px] font-semibold text-foreground transition-colors hover:bg-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {busy ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />

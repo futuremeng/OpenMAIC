@@ -23,6 +23,7 @@ import { BookOpen, Film, Target, User, Users } from 'lucide-react';
 import type { PBLProjectV2, PBLScenarioCharacter } from '@/lib/pbl/v2/types';
 import { trimmedPBLText } from '@/lib/pbl/v2/readers';
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { useTheme } from '@/lib/hooks/use-theme';
 import { sanitizeSceneVisual } from './scene-types';
 
 interface Props {
@@ -31,8 +32,12 @@ interface Props {
 
 export function ScenarioBriefing({ project }: Props) {
   const { t } = useI18n();
+  const { resolvedTheme } = useTheme();
   const scenario = project.scenario;
-  const accent = useMemo(() => sanitizeSceneVisual(scenario?.sceneVisual).accent, [scenario]);
+  const accent = useMemo(
+    () => sanitizeSceneVisual(scenario?.sceneVisual, resolvedTheme !== 'light').accent,
+    [scenario, resolvedTheme],
+  );
 
   if (!scenario) return null;
 
@@ -119,8 +124,8 @@ function BriefingSection({
   readonly children: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-cyan-100/[0.12] bg-slate-800/[0.46] p-4 shadow-[0_12px_30px_rgba(6,16,34,0.20)]">
-      <div className="mb-2 flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-cyan-200/80">
+    <section className="rounded-xl border border-border bg-muted/50 p-4 shadow-[0_12px_30px_rgba(6,16,34,0.20)]">
+      <div className="mb-2 flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-foreground/70">
         <span aria-hidden className="text-xs leading-none">
           {emoji}
         </span>
@@ -147,16 +152,16 @@ function CharacterCard({
   const persona = trimmedPBLText(character.persona);
   const situation = trimmedPBLText(character.situation);
   return (
-    <li className="rounded-lg border border-cyan-100/[0.12] bg-slate-700/[0.30] p-2.5">
+    <li className="rounded-lg border border-border bg-muted/40 p-2.5">
       <div className="flex items-center gap-2.5">
         <BriefingAvatar name={character.name} avatar={character.avatar} accent={accent} />
-        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-white">
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
           {character.name}
         </span>
       </div>
       {persona && (
         <div className="mt-2 flex gap-1.5 text-[11px] leading-snug">
-          <span className="shrink-0 font-medium text-cyan-200/70">
+          <span className="shrink-0 font-medium text-foreground/70">
             {t('pbl.v2.briefing.identity')}
           </span>
           <span className="min-w-0 whitespace-pre-wrap text-foreground/80">{persona}</span>
@@ -164,7 +169,7 @@ function CharacterCard({
       )}
       {situation && (
         <div className="mt-1 flex gap-1.5 text-[11px] leading-snug">
-          <span className="shrink-0 font-medium text-cyan-200/70">
+          <span className="shrink-0 font-medium text-foreground/70">
             {t('pbl.v2.briefing.situation')}
           </span>
           <span className="min-w-0 whitespace-pre-wrap text-foreground/80">{situation}</span>
@@ -190,7 +195,7 @@ function BriefingAvatar({
   const isImg = typeof avatar === 'string' && avatar.startsWith('/');
   return (
     <span
-      className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold text-white shadow-[0_4px_12px_rgba(0,0,0,0.3)]"
+      className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold text-foreground shadow-[0_4px_12px_rgba(0,0,0,0.3)]"
       style={{ background: accent }}
       aria-hidden
     >

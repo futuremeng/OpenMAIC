@@ -30,6 +30,7 @@ import { shouldShowScenarioBriefing } from './scenario-briefing-gate';
 import { ScenarioSettingsDialog } from './scenario-settings/scenario-settings-dialog';
 import { cn } from '@/lib/utils/cn';
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { useTheme } from '@/lib/hooks/use-theme';
 import type { CSSProperties } from 'react';
 import { runOneStream, type StreamDisplayState, type StreamStatus } from './use-instructor-stream';
 import type { PBLProjectPatch } from '@/lib/pbl/v2/api/sse';
@@ -75,7 +76,10 @@ function streamStatusForEvaluationKind(kind: unknown): StreamStatus {
   return 'instructor';
 }
 
-const PBL_WORKSPACE_THEME = {
+/** 主舞台的珞珈两套装:珞珈蓝夜(暗) / 暖米纸 + 墨蓝黑(亮)。
+ *  两套都接武大 VI 的 token 谱——提交区珞珈绿、晨雾灰描线、
+ *  纸上暖底;明暗切换时整个工作台跟着换。 */
+const PBL_WORKSPACE_THEME_DARK = {
   /* 武大 VI:珞珈蓝夜底 + 珞珈绿主色(亮版,深底上立得住) */
   '--background': 'oklch(0.20 0.05 262)',
   '--foreground': 'oklch(0.962 0.016 260)',
@@ -97,6 +101,28 @@ const PBL_WORKSPACE_THEME = {
   '--ring': 'oklch(0.7 0.1 165)',
 } satisfies CSSVariableProperties;
 
+const PBL_WORKSPACE_THEME_LIGHT = {
+  /* 比页面底深半度的暖纸舞台,墨蓝黑字;珞珈绿 600 实底在纸上立得住 */
+  '--background': '#f4f0e2',
+  '--foreground': '#1c2536',
+  '--card': '#fffef8',
+  '--card-foreground': '#1c2536',
+  '--popover': '#fffef8',
+  '--popover-foreground': '#1c2536',
+  '--primary': '#17604a',
+  '--primary-foreground': '#f2faf6',
+  '--secondary': '#e7edf3',
+  '--secondary-foreground': '#223349',
+  '--muted': '#e9ece4',
+  '--muted-foreground': '#5f6b76',
+  '--accent': '#e4efe8',
+  '--accent-foreground': '#143828',
+  '--destructive': '#b80700',
+  '--border': '#dfe2d8',
+  '--input': '#d2d7cb',
+  '--ring': '#115740',
+} satisfies CSSVariableProperties;
+
 interface CompleteTaskPayload {
   project?: PBLProjectV2;
   completedMicrotaskId?: string;
@@ -114,6 +140,7 @@ export function PBLV2Workspace({
   onInstructorStreamingChange,
   onExpand,
 }: Props) {
+  const { resolvedTheme } = useTheme();
   const rootRef = useRef<HTMLDivElement>(null);
   const [panelWidths, setPanelWidths] = useState(DEFAULT_PANEL_WIDTHS);
   const [resizingHandle, setResizingHandle] = useState<ResizeHandleSide | null>(null);
@@ -344,11 +371,14 @@ export function PBLV2Workspace({
       className={cn(
         'grid h-full w-full overflow-hidden bg-background text-foreground ring-1 ring-indigo-100/[0.16]',
         'shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_24px_72px_rgba(42,50,95,0.20)]',
-        'bg-[radial-gradient(circle_at_18%_5%,rgba(119,102,255,0.20),transparent_31%),radial-gradient(circle_at_86%_10%,rgba(20,184,166,0.17),transparent_29%),radial-gradient(circle_at_52%_105%,rgba(96,165,250,0.10),transparent_34%),linear-gradient(180deg,#182542_0%,#111c34_48%,#162743_100%)]',
+        // 珞珈蓝夜的三重霞光 vs 暖纸上的淡墨绿光——都走武大辅助色相
+        resolvedTheme === 'light'
+          ? 'bg-[radial-gradient(circle_at_18%_5%,rgba(74,150,121,0.13),transparent_31%),radial-gradient(circle_at_86%_10%,rgba(65,182,230,0.10),transparent_29%),radial-gradient(circle_at_52%_105%,rgba(0,37,84,0.06),transparent_34%)]'
+          : 'bg-[radial-gradient(circle_at_18%_5%,rgba(74,150,121,0.20),transparent_31%),radial-gradient(circle_at_86%_10%,rgba(65,182,230,0.12),transparent_29%),radial-gradient(circle_at_52%_105%,rgba(65,182,230,0.06),transparent_34%),linear-gradient(180deg,#0d2240_0%,#0a1834_48%,#0e2444_100%)]',
       )}
       data-pbl-workspace="true"
       style={{
-        ...PBL_WORKSPACE_THEME,
+        ...(resolvedTheme === 'light' ? PBL_WORKSPACE_THEME_LIGHT : PBL_WORKSPACE_THEME_DARK),
         gridTemplateRows: '58px minmax(0, 1fr)',
         gridTemplateColumns: `${panelWidths.sidebar}fr 6px ${panelWidths.chat}fr 6px ${panelWidths.submission}fr`,
       }}
@@ -447,14 +477,29 @@ function WorkspaceTopBar({
   readonly onOpenSettings?: () => void;
 }) {
   const { t } = useI18n();
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme !== 'light';
   return (
     <header
-      className="relative z-40 col-span-full grid min-w-0 items-center overflow-hidden border-b border-cyan-100/[0.12] bg-[#111d35]/88 px-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_14px_42px_rgba(5,12,28,0.24)] backdrop-blur-xl"
+      className={cn(
+        'relative z-40 col-span-full grid min-w-0 items-center overflow-hidden border-b border-border bg-card/90 px-4 backdrop-blur-xl',
+        isDark
+          ? 'shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_14px_42px_rgba(5,12,28,0.24)]'
+          : 'shadow-[0_10px_30px_rgba(28,37,54,0.08)]',
+      )}
       style={{
         gridTemplateColumns: `${panelWidths.sidebar}fr 6px ${panelWidths.chat}fr 6px ${panelWidths.submission}fr`,
       }}
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(74, 150, 121,0.20),transparent_30%),radial-gradient(circle_at_78%_0%,rgba(34,211,238,0.13),transparent_26%),linear-gradient(90deg,rgba(255,255,255,0.05),transparent_34%,rgba(255,255,255,0.035))]" />
+      <div
+        aria-hidden
+        className={cn(
+          'pointer-events-none absolute inset-0',
+          isDark
+            ? 'bg-[radial-gradient(circle_at_20%_0%,rgba(74,150,121,0.20),transparent_30%),radial-gradient(circle_at_78%_0%,rgba(65,182,230,0.12),transparent_26%)]'
+            : 'bg-[radial-gradient(circle_at_20%_0%,rgba(74,150,121,0.10),transparent_30%),radial-gradient(circle_at_78%_0%,rgba(65,182,230,0.08),transparent_26%)]',
+        )}
+      />
       <div className="relative flex min-w-0 flex-1 items-center gap-3">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-violet-200/25 bg-violet-100/[0.08] shadow-[0_0_24px_rgba(74, 150, 121,0.18)]">
           <Image
@@ -467,7 +512,7 @@ function WorkspaceTopBar({
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h2 className="line-clamp-1 text-base font-semibold tracking-tight text-white">
+            <h2 className="line-clamp-1 text-base font-semibold tracking-tight text-foreground">
               {project.title}
             </h2>
           </div>
@@ -487,17 +532,17 @@ function WorkspaceTopBar({
             >
               {t('pbl.v2.workspace.breadcrumbOverview')}
             </button>
-            <span aria-hidden className="text-indigo-100/40">
+            <span aria-hidden className="text-foreground/40">
               ›
             </span>
-            <span className="text-indigo-100/55">{t('pbl.v2.workspace.breadcrumbCurrent')}</span>
+            <span className="text-foreground/55">{t('pbl.v2.workspace.breadcrumbCurrent')}</span>
           </nav>
         </div>
       </div>
 
       <div className="relative col-start-3 hidden min-w-0 items-center gap-2 lg:flex">
-        <div className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-indigo-100/[0.14] bg-white/[0.045] px-2.5 text-[11px] font-medium text-indigo-100/82">
-          <Workflow className="h-3.5 w-3.5 text-violet-200/90" />
+        <div className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-foreground/[0.045] px-2.5 text-[11px] font-medium text-foreground/80">
+          <Workflow className="h-3.5 w-3.5 text-primary/80" />
           {t('pbl.v2.workspace.progressLabel')}
         </div>
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -520,7 +565,7 @@ function WorkspaceTopBar({
                 />
                 {active && (
                   <div
-                    className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/50 bg-violet-300 shadow-[0_0_18px_rgba(74, 150, 121,0.58)] transition-[left] duration-500 ease-out"
+                    className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border border-border bg-violet-300 shadow-[0_0_18px_rgba(74, 150, 121,0.58)] transition-[left] duration-500 ease-out"
                     style={{ left: `${milestoneProgressFraction(milestone) * 100}%` }}
                   />
                 )}
@@ -534,7 +579,7 @@ function WorkspaceTopBar({
         <button
           type="button"
           onClick={onExpand}
-          className="absolute right-3 top-1/2 z-50 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md border border-cyan-100/[0.18] bg-white/[0.06] text-indigo-100/85 shadow-sm backdrop-blur transition-colors hover:bg-white/[0.12]"
+          className="absolute right-3 top-1/2 z-50 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md border border-border bg-foreground/[0.06] text-foreground/85 shadow-sm backdrop-blur transition-colors hover:bg-foreground/[0.12]"
           aria-label={t('pbl.v2.workspace.enterFullscreen')}
           title={t('pbl.v2.workspace.enterFullscreen')}
         >
@@ -547,7 +592,7 @@ function WorkspaceTopBar({
           type="button"
           onClick={onOpenSettings}
           className={cn(
-            'absolute top-1/2 z-50 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md border border-cyan-100/[0.18] bg-white/[0.06] text-indigo-100/85 shadow-sm backdrop-blur transition-colors hover:bg-white/[0.12]',
+            'absolute top-1/2 z-50 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md border border-border bg-foreground/[0.06] text-foreground/85 shadow-sm backdrop-blur transition-colors hover:bg-foreground/[0.12]',
             onExpand ? 'right-14' : 'right-3',
           )}
           aria-label={t('pbl.v2.settings.openSettings')}
@@ -615,7 +660,7 @@ function WorkspaceResizeHandle({
     >
       <div
         className={cn(
-          'absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-cyan-100/[0.18] transition-colors',
+          'absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-foreground/[0.18] transition-colors',
           'group-hover:bg-primary/55',
           active && 'bg-primary/75',
         )}
@@ -632,16 +677,24 @@ function WorkspaceResizeHandle({
 }
 
 function Panel({ slot, children }: { readonly slot: PanelSlot; readonly children: ReactNode }) {
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme !== 'light';
   return (
     <div
       className={cn(
         'relative row-start-2 h-full min-w-0 overflow-hidden backdrop-blur-[2px]',
         slot === 'sidebar' &&
-          'bg-[linear-gradient(180deg,rgba(28,39,71,0.96)_0%,rgba(22,34,62,0.94)_100%)] shadow-[inset_-18px_0_38px_rgba(5,12,28,0.10)]',
+          (isDark
+            ? 'bg-[linear-gradient(180deg,rgba(28,39,71,0.96)_0%,rgba(22,34,62,0.94)_100%)] shadow-[inset_-18px_0_38px_rgba(5,12,28,0.10)]'
+            : 'bg-[linear-gradient(180deg,rgba(244,240,226,0.97)_0%,rgba(238,234,220,0.96)_100%)] shadow-[inset_-18px_0_38px_rgba(28,37,54,0.06)]'),
         slot === 'chat' &&
-          'bg-[radial-gradient(circle_at_50%_0%,rgba(99,102,241,0.10),transparent_34%),linear-gradient(180deg,rgba(15,27,51,0.78)_0%,rgba(11,23,43,0.82)_100%)]',
+          (isDark
+            ? 'bg-[radial-gradient(circle_at_50%_0%,rgba(99,102,241,0.10),transparent_34%),linear-gradient(180deg,rgba(15,27,51,0.78)_0%,rgba(11,23,43,0.82)_100%)]'
+            : 'bg-[radial-gradient(circle_at_50%_0%,rgba(74,150,121,0.09),transparent_34%),linear-gradient(180deg,rgba(250,247,238,0.92)_0%,rgba(244,240,226,0.94)_100%)]'),
         slot === 'submission' &&
-          'bg-[linear-gradient(180deg,rgba(18,43,65,0.94)_0%,rgba(18,32,58,0.94)_100%)] shadow-[inset_18px_0_38px_rgba(5,12,28,0.10)]',
+          (isDark
+            ? 'bg-[linear-gradient(180deg,rgba(18,43,65,0.94)_0%,rgba(18,32,58,0.94)_100%)] shadow-[inset_18px_0_38px_rgba(5,12,28,0.10)]'
+            : 'bg-[linear-gradient(180deg,rgba(242,244,238,0.94)_0%,rgba(238,240,230,0.94)_100%)] shadow-[inset_18px_0_38px_rgba(28,37,54,0.06)]'),
       )}
     >
       <div className="relative z-10 h-full">{children}</div>

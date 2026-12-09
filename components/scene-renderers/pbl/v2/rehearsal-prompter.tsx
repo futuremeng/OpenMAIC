@@ -29,7 +29,7 @@ export function RehearsalPrompterPanel({
   const isScript = mode === 'script';
 
   return (
-    <div className="rounded-xl border border-violet-300/20 bg-[#141126]/95 shadow-[0_12px_30px_rgba(6,16,34,0.30)]">
+    <div className="rounded-xl border border-violet-300/20 bg-popover/95 shadow-[0_12px_30px_rgba(6,16,34,0.30)]">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
@@ -41,7 +41,7 @@ export function RehearsalPrompterPanel({
         ) : (
           <Lightbulb className="h-3.5 w-3.5 shrink-0 text-violet-300" />
         )}
-        <span className="min-w-0 flex-1 text-[11px] font-semibold text-violet-200">
+        <span className="min-w-0 flex-1 text-[11px] font-semibold text-foreground">
           {isScript ? t('pbl.v2.prompter.scriptTitle') : t('pbl.v2.prompter.cueTitle')}
         </span>
         {state.status === 'generating' && (
@@ -60,7 +60,7 @@ export function RehearsalPrompterPanel({
               {state.cues.map((cue, index) => (
                 <li
                   key={index}
-                  className="flex items-start gap-2 text-[12px] leading-snug text-slate-200"
+                  className="flex items-start gap-2 text-[12px] leading-snug text-foreground/90"
                 >
                   <span className="mt-1.5 size-1 shrink-0 rounded-full bg-violet-400/70" />
                   <span>{cue}</span>

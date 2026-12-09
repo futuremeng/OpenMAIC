@@ -41,6 +41,7 @@ import {
 } from '@/lib/pbl/v2/haru/live-transcript-store';
 import { useRehearsalPrompter } from '@/lib/pbl/v2/haru/use-rehearsal-prompter';
 import { useSyncExternalStore } from 'react';
+import { useTheme } from '@/lib/hooks/use-theme';
 import { LiveVoiceButton, isVoiceLive } from '../live-voice-button';
 import { SceneBackdrop } from './scene-backdrop';
 import { sanitizeSceneVisual } from './scene-types';
@@ -52,6 +53,7 @@ interface Props {
 
 export function ScenarioStage({ project, onProjectChange }: Props) {
   const { t } = useI18n();
+  const { resolvedTheme } = useTheme();
 
   // --- Gate: scenario project, currently in a roleplay stage ---
   const scenario = project.scenario;
@@ -131,7 +133,7 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
   if (!isRoleplay || !scenario) return null;
 
   const character = scenario.characters?.[0];
-  const visual = sanitizeSceneVisual(scenario.sceneVisual);
+  const visual = sanitizeSceneVisual(scenario.sceneVisual, resolvedTheme !== 'light');
   const accent = visual.accent;
   // Project-wide scene caption (LLM-authored to fit all roleplay stages);
   // neutral label when an older package has no caption.
@@ -141,7 +143,7 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
   return (
     <div className="px-3 pt-3">
       <div
-        className="relative overflow-hidden rounded-2xl border border-white/10 shadow-[0_10px_34px_rgba(6,16,34,0.34)]"
+        className="relative overflow-hidden rounded-2xl border border-border shadow-[0_10px_34px_rgba(6,16,34,0.34)]"
         style={{ boxShadow: `inset 0 1px 0 rgba(255,255,255,0.08)` }}
       >
         <AnimatePresence initial={false}>
@@ -154,7 +156,7 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
               transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
               className="relative w-full"
             >
-              <SceneBackdrop visual={visual} />
+              <SceneBackdrop visual={visual} dark={resolvedTheme !== 'light'} />
               {/* character figure */}
               <div className="absolute bottom-3 left-4 flex items-end gap-3">
                 <motion.button
@@ -205,11 +207,11 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
                   className="mb-1"
                 >
                   {character?.name && (
-                    <div className="text-sm font-semibold text-white drop-shadow">
+                    <div className="text-sm font-semibold text-foreground drop-shadow">
                       {character.name}
                     </div>
                   )}
-                  <div className="text-[11px] font-medium tracking-wide text-white/70">
+                  <div className="text-[11px] font-medium tracking-wide text-foreground/70">
                     {caption}
                   </div>
                 </motion.div>
@@ -219,7 +221,7 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
                 initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.7, duration: 0.5 }}
-                className="absolute right-4 top-3 max-w-[55%] text-right text-sm font-semibold text-white/90 drop-shadow"
+                className="absolute right-4 top-3 max-w-[55%] text-right text-sm font-semibold text-foreground/90 drop-shadow"
               >
                 {title}
               </motion.div>
@@ -237,10 +239,10 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
             成功的发言不在这里——它们以原有消息形态落在右侧对话框里,
             语音只是发声方式,不是新形态。 */}
         {voiceFailure && (
-          <div className="border-b border-white/[0.07] bg-[#0c1527]/95 px-3 py-2">
+          <div className="border-b border-border bg-popover/95 px-3 py-2">
             <div className="flex items-start gap-2">
               <Mic className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: accent }} aria-hidden />
-              <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-white/80">
+              <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-foreground/80">
                 {voice.tooLong && (
                   <span className="block text-amber-300/90">{t('pbl.v2.scene.voiceTooLong')}</span>
                 )}
@@ -259,25 +261,25 @@ export function ScenarioStage({ project, onProjectChange }: Props) {
             onClick={() => setExpanded((v) => !v)}
             className={cn(
               'flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-left transition-colors',
-              'bg-[#101b32]/90 hover:bg-[#16233f]/90',
+              'bg-popover/90 hover:bg-popover/90',
             )}
           >
             <span
-              className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold text-white"
+              className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold text-foreground"
               style={{ background: accent }}
               aria-hidden
             >
               <CharacterAvatar name={character?.name} avatar={character?.avatar} compact />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-semibold text-white">
+              <span className="block truncate text-xs font-semibold text-foreground">
                 {character?.name ?? caption}
               </span>
-              <span className="block truncate text-[10px] text-white/55">
+              <span className="block truncate text-[10px] text-foreground/55">
                 {caption} · {title}
               </span>
             </span>
-            <span className="flex items-center gap-1 text-[10px] text-white/50">
+            <span className="flex items-center gap-1 text-[10px] text-foreground/50">
               {expanded ? t('pbl.v2.scene.collapse') : t('pbl.v2.scene.expand')}
               {expanded ? (
                 <ChevronUp className="h-3.5 w-3.5" />
@@ -336,8 +338,8 @@ function CharacterAvatar({
   }
   return (
     <span
-      className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 text-lg font-bold text-white shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
-      style={{ borderColor: 'rgba(255,255,255,0.7)', background: accent ?? '#9d8cff' }}
+      className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 text-lg font-bold text-foreground shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
+      style={{ borderColor: 'rgba(255,255,255,0.7)', background: accent ?? '#4a9679' }}
     >
       {isImg ? (
         <Image src={avatar} alt="" width={48} height={48} className="h-12 w-12 object-cover" />

@@ -145,8 +145,8 @@ export function PBLV2Sidebar({
 
   return (
     <aside className="flex h-full flex-col overflow-hidden">
-      <header className="border-b border-cyan-100/[0.12] bg-[#1a2746]/86 px-4 py-3 shadow-[inset_0_-1px_0_rgba(125,211,252,0.05)]">
-        <h2 className="line-clamp-1 text-sm font-semibold tracking-tight text-white">
+      <header className="border-b border-border bg-card/85 px-4 py-3 shadow-[inset_0_-1px_0_rgba(125,211,252,0.05)]">
+        <h2 className="line-clamp-1 text-sm font-semibold tracking-tight text-foreground">
           {t('pbl.v2.sidebar.title')}
         </h2>
         <p className="text-xs text-muted-foreground mt-1">
@@ -245,7 +245,7 @@ function StageLabel({ stage }: { readonly stage: ScenarioStage }) {
     return (
       <div className="ml-3 mt-2 mb-0.5 flex items-center px-1">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/20 px-2.5 py-1 ring-1 ring-violet-400/35 shadow-[0_4px_14px_rgba(124,92,255,0.25)]">
-          <Drama className="h-3 w-3 text-violet-100" />
+          <Drama className="h-3 w-3 text-foreground/90" />
           <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-violet-50">
             {t(labelKey)}
           </span>
@@ -309,7 +309,7 @@ function MilestoneNode({
     if (milestone.status === 'completed') return <Check className="w-3.5 h-3.5 text-emerald-600" />;
     if (milestone.status === 'active')
       return (
-        <CircleDot className={cn('w-3.5 h-3.5', isRoleplay ? 'text-violet-200' : 'text-primary')} />
+        <CircleDot className={cn('w-3.5 h-3.5', isRoleplay ? 'text-foreground' : 'text-primary')} />
       );
     return (
       <Lock
@@ -446,7 +446,7 @@ function MicrotaskRow({
       className={cn(
         'rounded-md px-1.5 py-1 text-[11px] transition-colors',
         task.status === 'in_progress' &&
-          'bg-cyan-100/[0.08] text-foreground font-medium shadow-[inset_2px_0_0_rgba(74, 150, 121,0.9)]',
+          'bg-foreground/[0.08] text-foreground font-medium shadow-[inset_2px_0_0_rgba(74, 150, 121,0.9)]',
         task.status === 'completed' && 'text-muted-foreground line-through',
         task.status === 'todo' && 'text-muted-foreground/72',
       )}
@@ -462,7 +462,7 @@ function MicrotaskRow({
           disabled={taskBusy}
           className={cn(
             'ml-5 mt-1.5 inline-flex min-w-[64px] items-center justify-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold',
-            'border border-violet-100/15 bg-primary/72 text-white shadow-[0_6px_16px_rgba(74, 150, 121,0.16)] transition-colors hover:bg-primary/88',
+            'border border-violet-100/15 bg-primary/72 text-foreground shadow-[0_6px_16px_rgba(74, 150, 121,0.16)] transition-colors hover:bg-primary/88',
             'disabled:cursor-not-allowed disabled:opacity-60',
           )}
         >

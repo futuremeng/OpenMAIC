@@ -127,7 +127,7 @@ export function RecordsButtons() {
         type="button"
         onClick={handleExport}
         disabled={busy !== null}
-        className="flex items-center gap-1 rounded-md border border-cyan-100/[0.13] bg-slate-700/25 px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+        className="flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
       >
         <Download className="h-3 w-3" />
         {t('pbl.v2.chat.exportRecords')}
@@ -136,7 +136,7 @@ export function RecordsButtons() {
         type="button"
         onClick={handleImport}
         disabled={busy !== null}
-        className="flex items-center gap-1 rounded-md border border-cyan-100/[0.13] bg-slate-700/25 px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+        className="flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
       >
         <Upload className="h-3 w-3" />
         {t('pbl.v2.chat.importRecords')}

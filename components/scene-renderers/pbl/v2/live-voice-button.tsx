@@ -118,16 +118,16 @@ export function LiveVoiceButton({
       aria-label={live ? t('pbl.v2.scene.voiceStop') : t('pbl.v2.scene.voiceStart')}
       aria-live="polite"
       className={cn(
-        'relative flex h-[38px] shrink-0 items-center gap-2 border-l border-white/[0.07] px-3 transition-colors duration-500',
+        'relative flex h-[38px] shrink-0 items-center gap-2 border-l border-border px-3 transition-colors duration-500',
         live
           ? connecting
             ? 'bg-amber-500/15 text-amber-200'
             : draining
-              ? 'bg-violet-500/15 text-violet-200'
+              ? 'bg-violet-500/15 text-foreground'
               : 'bg-rose-500/20 text-rose-100'
           : failed
-            ? 'bg-[#101b32]/90 text-amber-200/90 ring-1 ring-inset ring-amber-400/30 hover:bg-[#16233f]/90'
-            : 'bg-[#101b32]/90 text-white/75 hover:bg-[#16233f]/90 hover:text-white',
+            ? 'bg-popover/90 text-foreground/90 ring-1 ring-inset ring-amber-400/30 hover:bg-popover/90'
+            : 'bg-popover/90 text-foreground/75 hover:bg-popover/90 hover:text-foreground',
       )}
     >
       <style dangerouslySetInnerHTML={{ __html: KEYFRAMES }} />

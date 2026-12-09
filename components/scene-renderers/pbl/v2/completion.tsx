@@ -127,13 +127,13 @@ export function PBLV2Completion({ project, onBack }: Props) {
         }));
 
   return (
-    <div className="relative h-full w-full overflow-y-auto bg-[radial-gradient(circle_at_20%_10%,rgba(124,92,255,0.18),transparent_32%),radial-gradient(circle_at_88%_0%,rgba(34,211,238,0.14),transparent_30%),linear-gradient(135deg,#0b1220_0%,#111c33_52%,#0a1020_100%)] text-slate-100">
+    <div className="relative h-full w-full overflow-y-auto bg-[radial-gradient(circle_at_20%_10%,rgba(124,92,255,0.18),transparent_32%),radial-gradient(circle_at_88%_0%,rgba(34,211,238,0.14),transparent_30%),linear-gradient(135deg,#0b1220_0%,#111c33_52%,#0a1020_100%)] text-foreground/90">
       <div className="m-auto w-full max-w-6xl px-8 py-10">
         {onBack && (
           <button
             type="button"
             onClick={onBack}
-            className="mb-4 inline-flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/[0.08]"
+            className="mb-4 inline-flex items-center gap-2 rounded-xl border border-border bg-foreground/[0.04] px-3 py-2 text-xs font-medium text-foreground/90 transition hover:bg-foreground/[0.08]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             {t('pbl.v2.completion.backToWorkspace')}
@@ -144,8 +144,8 @@ export function PBLV2Completion({ project, onBack }: Props) {
         <CelebrationHeader />
 
         {/* ── Hero banner ── */}
-        <section className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-white/[0.045] p-7 shadow-[0_12px_40px_rgba(0,0,0,0.20)] backdrop-blur-xl">
-          <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-200/90">
+        <section className="relative overflow-hidden rounded-3xl border border-border bg-foreground/[0.045] p-7 shadow-[0_12px_40px_rgba(0,0,0,0.20)] backdrop-blur-xl">
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-foreground/90/90">
             <span className="inline-flex items-center gap-2">
               <Trophy className="h-4 w-4 text-amber-300" />
               {t('pbl.v2.completion.title')}
@@ -153,9 +153,9 @@ export function PBLV2Completion({ project, onBack }: Props) {
           </div>
           <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
             <div>
-              <h1 className="text-3xl font-bold tracking-tight text-white">{project.title}</h1>
+              <h1 className="text-3xl font-bold tracking-tight text-foreground">{project.title}</h1>
               {heroCaption && (
-                <p className="mt-2 text-sm font-medium text-cyan-200/80">{heroCaption}</p>
+                <p className="mt-2 text-sm font-medium text-foreground/80">{heroCaption}</p>
               )}
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-300/90">
                 {heroSummary}
@@ -163,13 +163,13 @@ export function PBLV2Completion({ project, onBack }: Props) {
             </div>
             {typeof report.stars === 'number' && (
               <div className="shrink-0 rounded-2xl border border-amber-200/15 bg-amber-300/[0.08] px-4 py-3 text-right">
-                <div className="mb-1 text-[10px] uppercase tracking-wider text-amber-200/90">
+                <div className="mb-1 text-[10px] uppercase tracking-wider text-foreground/90">
                   Stars
                 </div>
                 <div className="flex items-center gap-1 text-amber-300">
                   <Star className="h-4 w-4 fill-current" />
-                  <span className="text-2xl font-bold text-white">{report.stars}</span>
-                  <span className="text-sm text-amber-100/80">/ 5</span>
+                  <span className="text-2xl font-bold text-foreground">{report.stars}</span>
+                  <span className="text-sm text-foreground/90/80">/ 5</span>
                 </div>
               </div>
             )}
@@ -184,8 +184,8 @@ export function PBLV2Completion({ project, onBack }: Props) {
         )}
 
         {/* ── What's next ── */}
-        <section className="mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-5">
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-100">
+        <section className="mt-4 rounded-2xl border border-border bg-foreground/[0.035] p-5">
+          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground/90">
             <Compass className="h-4 w-4 text-cyan-300" />
             {t('pbl.v2.completion.whatsNext')}
           </div>
@@ -258,8 +258,8 @@ function StandardCompletionBody({
 
       {/* ── Stage review ── */}
       {stats.stageDetails.length > 0 && (
-        <section className="mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-5">
-          <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-100">
+        <section className="mt-4 rounded-2xl border border-border bg-foreground/[0.035] p-5">
+          <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-foreground/90">
             <ShieldCheck className="h-4 w-4 text-cyan-300" />
             {t('pbl.v2.completion.stageReview')}
           </div>
@@ -273,13 +273,13 @@ function StandardCompletionBody({
 
       {stats.highlights.length > 0 && (
         <section className="mt-4 rounded-2xl border border-amber-200/15 bg-amber-300/[0.05] p-5">
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-amber-100">
+          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground/90">
             <Award className="h-4 w-4 text-amber-300" />
             {t('pbl.v2.completion.highlightsTitle')}
           </div>
           <ul className="space-y-2">
             {stats.highlights.map((h, idx) => (
-              <li key={idx} className="text-sm leading-relaxed text-slate-200">
+              <li key={idx} className="text-sm leading-relaxed text-foreground/90">
                 {formatHighlight(h, t)}
               </li>
             ))}
@@ -348,8 +348,8 @@ function ScenarioCompletionBody({
 
       {/* ── Per-act goal review (externalised hidden goals) ── */}
       {cov && (
-        <section className="mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-5">
-          <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-100">
+        <section className="mt-4 rounded-2xl border border-border bg-foreground/[0.035] p-5">
+          <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground/90">
             <Target className="h-4 w-4 text-cyan-300" />
             {t('pbl.v2.completion.scenario.goalReviewTitle')}
           </div>
@@ -374,8 +374,8 @@ function ScenarioCompletionBody({
           review survives instead of dropping to a bare narrative. Mutually
           exclusive with the scored review above. */}
       {!cov && stats.goalScaffold && stats.goalScaffold.length > 0 && (
-        <section className="mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-5">
-          <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-100">
+        <section className="mt-4 rounded-2xl border border-border bg-foreground/[0.035] p-5">
+          <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground/90">
             <Target className="h-4 w-4 text-cyan-300" />
             {t('pbl.v2.completion.scenario.goalListTitle')}
           </div>
@@ -510,11 +510,11 @@ function StatCard({
   readonly value: string;
 }) {
   return (
-    <div className="rounded-2xl border border-white/[0.06] bg-white/[0.035] px-4 py-3.5 text-center transition-colors hover:bg-white/[0.055]">
-      <div className="mb-1.5 inline-flex items-center justify-center rounded-lg bg-white/[0.06] p-1.5 text-cyan-300/90">
+    <div className="rounded-2xl border border-border bg-foreground/[0.035] px-4 py-3.5 text-center transition-colors hover:bg-foreground/[0.055]">
+      <div className="mb-1.5 inline-flex items-center justify-center rounded-lg bg-foreground/[0.06] p-1.5 text-cyan-300/90">
         {icon}
       </div>
-      <div className="text-xl font-bold text-white">{value}</div>
+      <div className="text-xl font-bold text-foreground">{value}</div>
       <div className="mt-0.5 text-[11px] text-slate-400">{label}</div>
     </div>
   );
@@ -532,21 +532,21 @@ function ActGoalReviewItem({
   readonly index: number;
 }) {
   return (
-    <li className="rounded-xl border border-white/[0.05] bg-white/[0.03] px-4 py-3.5">
+    <li className="rounded-xl border border-border bg-foreground/[0.03] px-4 py-3.5">
       <div className="flex items-center gap-2">
-        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-cyan-100/[0.10] text-[11px] font-bold text-cyan-200/80">
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-foreground/[0.10] text-[11px] font-bold text-foreground/80">
           {index + 1}
         </span>
-        <span className="text-sm font-medium text-slate-100">{act.actTitle}</span>
+        <span className="text-sm font-medium text-foreground/90">{act.actTitle}</span>
       </div>
       <ul className="mt-2.5 ml-1 space-y-2">
         {act.goals.map((g, gi) => (
           <li key={gi} className="flex gap-2 text-xs leading-relaxed">
             <GoalStatusIcon status={g.status} />
             <div className="min-w-0 flex-1">
-              <span className="text-slate-200">{g.goal}</span>
+              <span className="text-foreground/90">{g.goal}</span>
               {g.skillFocus && (
-                <span className="ml-1.5 inline-block rounded bg-violet-300/[0.10] px-1.5 py-0.5 text-[10px] text-violet-200">
+                <span className="ml-1.5 inline-block rounded bg-violet-300/[0.10] px-1.5 py-0.5 text-[10px] text-foreground">
                   {g.skillFocus}
                 </span>
               )}
@@ -570,12 +570,12 @@ function ActGoalListItem({
   readonly index: number;
 }) {
   return (
-    <li className="rounded-xl border border-white/[0.05] bg-white/[0.03] px-4 py-3.5">
+    <li className="rounded-xl border border-border bg-foreground/[0.03] px-4 py-3.5">
       <div className="flex items-center gap-2">
-        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-cyan-100/[0.10] text-[11px] font-bold text-cyan-200/80">
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-foreground/[0.10] text-[11px] font-bold text-foreground/80">
           {index + 1}
         </span>
-        <span className="text-sm font-medium text-slate-100">{act.actTitle}</span>
+        <span className="text-sm font-medium text-foreground/90">{act.actTitle}</span>
       </div>
       <ul className="mt-2.5 ml-1 space-y-2">
         {act.goals.map((g, gi) => (
@@ -584,9 +584,9 @@ function ActGoalListItem({
               •
             </span>
             <div className="min-w-0 flex-1">
-              <span className="text-slate-200">{g.goal}</span>
+              <span className="text-foreground/90">{g.goal}</span>
               {g.skillFocus && (
-                <span className="ml-1.5 inline-block rounded bg-violet-300/[0.10] px-1.5 py-0.5 text-[10px] text-violet-200">
+                <span className="ml-1.5 inline-block rounded bg-violet-300/[0.10] px-1.5 py-0.5 text-[10px] text-foreground">
                   {g.skillFocus}
                 </span>
               )}
@@ -637,15 +637,15 @@ function StageReviewItem({
     detail.conceptsInStage.length > 0 || detail.submissionsInStage > 0 || detail.isCoreStage;
 
   return (
-    <li className="rounded-xl border border-white/[0.05] bg-white/[0.03] px-4 py-3.5">
+    <li className="rounded-xl border border-border bg-foreground/[0.03] px-4 py-3.5">
       <div className="flex items-center gap-2">
-        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-cyan-100/[0.10] text-[11px] font-bold text-cyan-200/80">
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-foreground/[0.10] text-[11px] font-bold text-foreground/80">
           {index + 1}
         </span>
-        <span className="text-sm font-medium text-slate-100">
+        <span className="text-sm font-medium text-foreground/90">
           {detail.milestoneTitle}
           {detail.isCoreStage && (
-            <span className="ml-1.5 rounded-full border border-violet-300/20 bg-violet-300/[0.08] px-1.5 py-0.5 text-[10px] text-violet-200">
+            <span className="ml-1.5 rounded-full border border-violet-300/20 bg-violet-300/[0.08] px-1.5 py-0.5 text-[10px] text-foreground">
               {t('pbl.v2.completion.coreStageBadge')}
             </span>
           )}
@@ -659,7 +659,7 @@ function StageReviewItem({
               {t('pbl.v2.completion.conceptsInStageLabel')}
               {detail.conceptsInStage.map((c, ci) => (
                 <span key={ci}>
-                  <span className="inline-block rounded bg-cyan-100/[0.08] px-1.5 py-0.5 text-[11px] text-cyan-100">
+                  <span className="inline-block rounded bg-foreground/[0.08] px-1.5 py-0.5 text-[11px] text-foreground">
                     {c}
                   </span>
                   {ci < detail.conceptsInStage.length - 1 && (
@@ -676,7 +676,7 @@ function StageReviewItem({
             </li>
           )}
           {detail.isCoreStage && detail.coreConcept && detail.synthesisQuality && (
-            <li className="text-xs text-slate-200">
+            <li className="text-xs text-foreground/90">
               <span className="mr-1 text-violet-300/80">+</span>
               {t('pbl.v2.completion.coreConceptGrasp', {
                 concept: detail.coreConcept,
@@ -704,8 +704,8 @@ function ReportSection({
   readonly fallback: string;
 }) {
   return (
-    <section className="rounded-2xl border border-white/[0.07] bg-white/[0.035] p-5">
-      <div className="mb-3.5 flex items-center gap-2 text-sm font-semibold text-slate-100">
+    <section className="rounded-2xl border border-border bg-foreground/[0.035] p-5">
+      <div className="mb-3.5 flex items-center gap-2 text-sm font-semibold text-foreground/90">
         <span className="text-cyan-300">{icon}</span>
         {title}
       </div>

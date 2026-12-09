@@ -16,6 +16,8 @@ import type { SanitizedSceneVisual } from './scene-types';
 
 interface Props {
   readonly visual: SanitizedSceneVisual;
+  /** 暗面给黑色地影压台;亮面换珞珈绿淡墨,纸上不灰。 */
+  readonly dark?: boolean;
 }
 
 // Spread positions for up to 4 motifs (percent of the backdrop box).
@@ -26,7 +28,7 @@ const MOTIF_SLOTS = [
   { left: '84%', top: '60%', size: 34 },
 ] as const;
 
-export function SceneBackdrop({ visual }: Props) {
+export function SceneBackdrop({ visual, dark = true }: Props) {
   const { bg1, bg2, accent, motifs } = visual;
   return (
     <div
@@ -54,7 +56,11 @@ export function SceneBackdrop({ visual }: Props) {
       <div
         aria-hidden
         className="absolute inset-x-0 bottom-0 h-1/3"
-        style={{ background: 'linear-gradient(0deg,rgba(0,0,0,0.30),transparent)' }}
+        style={{
+          background: dark
+            ? 'linear-gradient(0deg,rgba(0,0,0,0.30),transparent)'
+            : 'linear-gradient(0deg,rgba(17,87,64,0.14),transparent)',
+        }}
       />
 
       {/* emoji motifs — enter staggered, then drift gently forever */}

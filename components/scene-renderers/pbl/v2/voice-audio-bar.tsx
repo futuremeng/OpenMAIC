@@ -99,7 +99,7 @@ export function VoiceAudioBar({
       type="button"
       onClick={play}
       aria-label={playing ? 'Stop' : 'Play'}
-      className="flex items-center gap-1.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/5"
+      className="flex items-center gap-1.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-foreground/5"
     >
       <span className="flex h-5 w-5 items-center justify-center rounded-full border border-current/30">
         {playing ? (

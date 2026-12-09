@@ -43,8 +43,8 @@ export function PrompterStrip() {
       className={cn(
         'mb-2 rounded-xl border px-3 py-2',
         isOff
-          ? 'border-cyan-100/[0.11] bg-slate-700/[0.18]'
-          : 'border-violet-300/20 bg-[#141126]/95 shadow-[0_8px_24px_rgba(6,16,34,0.24)]',
+          ? 'border-border bg-muted/40'
+          : 'border-violet-300/20 bg-popover/95 shadow-[0_8px_24px_rgba(6,16,34,0.24)]',
       )}
     >
       {isOff ? (
@@ -71,14 +71,14 @@ function OffStrip({
 }) {
   return (
     <div className="flex items-center gap-2">
-      <Lightbulb className="h-3.5 w-3.5 shrink-0 text-violet-200/70" />
+      <Lightbulb className="h-3.5 w-3.5 shrink-0 text-foreground/70" />
       <span className="min-w-0 flex-1 text-[11px] leading-snug text-muted-foreground/80">
         {hint}
       </span>
       <button
         type="button"
         onClick={onOpen}
-        className="flex shrink-0 items-center gap-1 rounded-md border border-violet-300/30 bg-violet-500/10 px-2 py-1 text-[10px] font-medium text-violet-200 transition-colors hover:bg-violet-500/20"
+        className="flex shrink-0 items-center gap-1 rounded-md border border-violet-300/30 bg-violet-500/10 px-2 py-1 text-[10px] font-medium text-foreground transition-colors hover:bg-violet-500/20"
       >
         <Settings2 className="h-3 w-3" />
         {label}
@@ -109,7 +109,7 @@ function ModeStrip({
         ) : (
           <Lightbulb className="h-3.5 w-3.5 shrink-0 text-violet-300" />
         )}
-        <span className="min-w-0 flex-1 text-[12px] font-semibold text-violet-200">
+        <span className="min-w-0 flex-1 text-[12px] font-semibold text-foreground">
           {isScript ? t('pbl.v2.prompter.scriptTitle') : t('pbl.v2.prompter.cueTitle')}
         </span>
         <ModeSwitch mode={mode} onSwitch={onSwitch} />
@@ -124,7 +124,7 @@ function ModeStrip({
           {prompter.cues.map((cue, index) => (
             <li
               key={index}
-              className="flex items-start gap-2 text-[15px] leading-relaxed text-slate-100"
+              className="flex items-start gap-2 text-[15px] leading-relaxed text-foreground/90"
             >
               <span className="mt-2 size-1.5 shrink-0 rounded-full bg-violet-400/70" />
               <span>{cue}</span>
@@ -166,7 +166,7 @@ function ModeSwitch({
     { value: 'script', label: t('pbl.v2.rehearsal.Script') },
   ];
   return (
-    <div className="flex items-center gap-0.5 rounded-md border border-violet-300/20 bg-slate-700/30 p-0.5">
+    <div className="flex items-center gap-0.5 rounded-md border border-violet-300/20 bg-muted/40 p-0.5">
       {options.map((opt) => (
         <button
           key={opt.value}
@@ -176,8 +176,8 @@ function ModeSwitch({
           className={cn(
             'rounded px-2 py-1 text-[12px] font-medium transition-colors',
             mode === opt.value
-              ? 'bg-violet-500/30 text-violet-100'
-              : 'text-violet-300/60 hover:text-violet-200',
+              ? 'bg-violet-500/30 text-foreground/90'
+              : 'text-violet-300/60 hover:text-foreground',
           )}
         >
           {opt.label}
