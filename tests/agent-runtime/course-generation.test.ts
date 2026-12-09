@@ -61,7 +61,7 @@ function slideScene(stageId: string): Scene {
         viewportRatio: 0.5625,
         theme: {
           backgroundColor: '#fff',
-          themeColors: ['#2563eb'],
+          themeColors: ['#166290'],
           fontColor: '#111',
           fontName: 'Inter',
         },

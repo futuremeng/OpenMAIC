@@ -53,7 +53,7 @@ function slideScene(order = 1, id = 'scene_slide'): Scene {
         viewportRatio: 0.5625,
         theme: {
           backgroundColor: '#fff',
-          themeColors: ['#2563eb'],
+          themeColors: ['#166290'],
           fontColor: '#111',
           fontName: 'Inter',
         },
@@ -1542,7 +1542,7 @@ describe('patch_stage robustness', () => {
   it('rejects invalid values moved or duplicated within a changed field', async () => {
     const scene = richSlideScene();
     const canvas = (scene.content as SlideContent).canvas;
-    canvas.theme.themeColors = ['#2563eb', 42 as unknown as string];
+    canvas.theme.themeColors = ['#166290', 42 as unknown as string];
     const current = state(course([scene]));
     const patch = tool(dslTools(current.store), 'patch_stage');
     const duplicated = await patch.execute('theme-dup', {

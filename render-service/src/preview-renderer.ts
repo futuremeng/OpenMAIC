@@ -231,7 +231,7 @@ function coverPreviewMarkup(
           justifyContent: 'center',
           padding: '8%',
           background: isQuiz
-            ? 'linear-gradient(135deg,#312e81,#2563eb)'
+            ? 'linear-gradient(135deg,#001b40,#166290)'
             : 'linear-gradient(135deg,#064e3b,#0f766e)',
           color: '#fff',
           fontFamily: 'Inter, Noto Sans, system-ui, sans-serif',

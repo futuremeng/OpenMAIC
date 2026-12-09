@@ -24,7 +24,7 @@ export function BorderLine({ width, height, className, style }: BorderLineProps)
         width: `${width}px`,
         height: `${height}px`,
         outline:
-          '1px var(--maic-editor-frame-style, solid) var(--maic-editor-selection-color, #3b82f6)',
+          '1px var(--maic-editor-frame-style, solid) var(--maic-editor-selection-color, #247bab)',
         outlineOffset: '-1px',
         boxSizing: 'border-box',
         pointerEvents: 'none',

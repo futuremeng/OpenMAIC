@@ -199,7 +199,7 @@ function ElementInteractionTarget({
               data-hit-kind="line-highlight"
               d={path}
               fill="none"
-              stroke="#3b82f6"
+              stroke="#247bab"
               strokeOpacity={0.7}
               strokeWidth={Math.max(2, element.width)}
               pointerEvents="none"

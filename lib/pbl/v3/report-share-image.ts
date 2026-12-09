@@ -79,7 +79,7 @@ export async function renderReportShareImage(
   if (!ctx) throw new Error('Image canvas unavailable');
   const ink = dark ? '#f5f2ff' : '#211c38';
   const muted = dark ? '#c3bbdc' : '#625b77';
-  const accent = dark ? '#c3a5ff' : '#722ed1';
+  const accent = dark ? '#41b6e6' : '#002554';
   const gradient = ctx.createLinearGradient(0, 0, width, height);
   gradient.addColorStop(0, dark ? '#181125' : '#faf7ff');
   gradient.addColorStop(1, dark ? '#30204d' : '#e9dfff');
@@ -195,7 +195,7 @@ export async function renderReportShareImage(
   ctx.translate(1030, 92);
   ctx.rotate(-0.2);
   const cone = ctx.createLinearGradient(-40, 40, 28, -18);
-  cone.addColorStop(0, dark ? '#8e60da' : '#722ed1');
+  cone.addColorStop(0, dark ? '#1f9cd4' : '#002554');
   cone.addColorStop(1, dark ? '#d3b7ff' : '#c6a0f0');
   ctx.fillStyle = cone;
   ctx.beginPath();
@@ -230,7 +230,7 @@ export async function renderReportShareImage(
   const bodyWidth = width - 2 * margin;
   const rtl = direction === 'rtl';
   const panel = dark ? '#ffffff0c' : '#ffffffa8';
-  const tint = dark ? '#c3a5ff12' : '#722ed10a';
+  const tint = dark ? '#41b6e612' : '#0025540a';
   const rule = dark ? '#ffffff16' : '#211c3812';
   const resultsY = destination ? 1108 : 1360;
   const sections: { height: number; draw: (top: number) => void }[] = [];
@@ -383,7 +383,7 @@ export async function renderReportShareImage(
         const y = top + 42;
         box(margin, y, bodyWidth, h, tint, 20);
         const centerY = y + 36;
-        ctx.strokeStyle = dark ? '#c3a5ff30' : '#722ed12c';
+        ctx.strokeStyle = dark ? '#41b6e630' : '#0025542c';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(margin + w / 2, centerY);
@@ -505,7 +505,7 @@ export async function renderReportShareImage(
       : []),
   ];
   if (receipts.length) {
-    box(64, resultsY, width - 128, 76, dark ? '#c3a5ff12' : '#722ed10a', 20);
+    box(64, resultsY, width - 128, 76, dark ? '#41b6e612' : '#0025540a', 20);
     const cellWidth = (width - 128) / receipts.length;
     receipts.forEach((receipt, i) => {
       paragraph(

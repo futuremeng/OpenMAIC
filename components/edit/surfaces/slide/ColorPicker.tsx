@@ -15,8 +15,8 @@ const COMMON: readonly string[] = [
   '#f97316',
   '#eab308',
   '#22c55e',
-  '#3b82f6',
-  '#8b5cf6',
+  '#247bab',
+  '#237458',
 ];
 
 // EyeDropper API (not in `lib.dom` yet under our TS config). Feature-detected

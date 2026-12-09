@@ -113,7 +113,7 @@ it('runs the 3D listener with scene-local state and the platform message fields'
   expect(updateControls).toHaveBeenCalledOnce();
   expect(render).toHaveBeenCalledTimes(2);
   expect(setEmissive).toHaveBeenCalledWith(0xffff00);
-  expect(canvas.style.outline).toBe('3px solid #a78bfa');
+  expect(canvas.style.outline).toBe('3px solid #4a9679');
   expect(notes.map((note) => note.textContent)).toEqual(['Orbit']);
   expect(canvas.removeAttribute).toHaveBeenCalledWith('hidden');
 });

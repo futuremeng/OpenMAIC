@@ -250,7 +250,7 @@ describe('manifest round-trip', () => {
       role: 'teacher',
       persona: 'Explains carefully',
       avatar: '/avatars/teacher.png',
-      color: '#3b82f6',
+      color: '#247bab',
       priority: 10,
       voiceConfig: { providerId: 'some-tts', modelId: 'model-1', voiceId: 'voice-1' },
       voiceDesign: { identity: 'adult narrator', texture: 'low and clear', delivery: 'measured' },

@@ -55,7 +55,7 @@ async function openSeededEditor(page: Page): Promise<string> {
                 viewBox: [200, 200],
                 path: 'M 0 0 L 200 0 L 200 200 L 0 200 Z',
                 fixedRatio: false,
-                fill: '#3b82f6',
+                fill: '#247bab',
               },
             ],
           },

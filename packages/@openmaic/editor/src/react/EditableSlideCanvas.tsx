@@ -829,7 +829,7 @@ export function EditableSlideCanvas(props: EditableSlideCanvasProps) {
                     top: `${textCreatePreview.top * canvasScale}px`,
                     width: `${textCreatePreview.width * canvasScale}px`,
                     height: `${textCreatePreview.height * canvasScale}px`,
-                    border: '1px solid #3b82f6',
+                    border: '1px solid #247bab',
                     pointerEvents: 'none',
                   }}
                 />

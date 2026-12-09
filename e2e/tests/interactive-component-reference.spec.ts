@@ -11,8 +11,8 @@ const SETTINGS_STORAGE = createSettingsStorage({ sidebarCollapsed: false });
 test.setTimeout(120_000);
 
 const INTERACTIVE_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
-<body style="margin:0;font-family:sans-serif;display:grid;place-items:center;height:100vh;background:#f5f3ff">
-  <label for="angle-slider" style="display:grid;gap:16px;font-size:24px;color:#312e81">
+<body style="margin:0;font-family:sans-serif;display:grid;place-items:center;height:100vh;background:#eff6f2">
+  <label for="angle-slider" style="display:grid;gap:16px;font-size:24px;color:#001b40">
     Launch angle
     <input id="angle-slider" name="angle" type="range" min="0" max="90" step="5" value="45" style="width:420px">
   </label>

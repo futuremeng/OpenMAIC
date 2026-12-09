@@ -37,7 +37,7 @@ export function scenarioAgentConfig(
     role: agent.role,
     persona: agent.persona ?? '',
     avatar: '',
-    color: '#6d28d9',
+    color: '#115740',
     allowedActions: getActionsForRole(agent.role),
     priority: agent.priority,
   };

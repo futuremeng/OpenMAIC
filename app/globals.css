@@ -18,6 +18,92 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* 武大 VI:把 violet/purple/indigo/fuchsia/sky/blue 六条 Tailwind 色阶整体
+   换成珞珈色系(色相/亮度节奏照旧),组件里现存的 bg-violet-500 之类类名
+   不用改一行就全部换色。标准色出处:校史馆「标准色和辅助色」。
+   珞珈蓝 #002554、珞珈绿 #115740、珞樱粉 #f8a3bc、东湖蓝 #41b6e6、
+   春藤紫 #33058d、黄瓦绿 #00797c、秋桂黄 #ffa300、霜叶红 #e10800、
+   晨雾灰 #c1c6c8(amber/rose/emerald 等语义色不动)。 */
+@theme {
+  /* 珞珈绿——教学者/高光的主辅色 */
+  --color-violet-50: #eff6f2;
+  --color-violet-100: #d7e9e0;
+  --color-violet-200: #b0d3c3;
+  --color-violet-300: #7fb79e;
+  --color-violet-400: #4a9679;
+  --color-violet-500: #237458;
+  --color-violet-600: #17604a;
+  --color-violet-700: #115740;
+  --color-violet-800: #0d4634;
+  --color-violet-900: #0a3a2b;
+  --color-violet-950: #05221a;
+
+  /* 春藤紫 */
+  --color-purple-50: #f3eefb;
+  --color-purple-100: #e5dbf6;
+  --color-purple-200: #ccb7ec;
+  --color-purple-300: #ab8ade;
+  --color-purple-400: #8757ce;
+  --color-purple-500: #6c31bb;
+  --color-purple-600: #55169e;
+  --color-purple-700: #33058d;
+  --color-purple-800: #2b0676;
+  --color-purple-900: #230a5e;
+  --color-purple-950: #17043c;
+
+  /* 珞珈蓝 */
+  --color-indigo-50: #eaf0f7;
+  --color-indigo-100: #d3e0ee;
+  --color-indigo-200: #aec6e0;
+  --color-indigo-300: #7da3c9;
+  --color-indigo-400: #4b7bab;
+  --color-indigo-500: #2a5c90;
+  --color-indigo-600: #174271;
+  --color-indigo-700: #0b325e;
+  --color-indigo-800: #002554;
+  --color-indigo-900: #001b40;
+  --color-indigo-950: #00122c;
+
+  /* 珞樱粉 */
+  --color-fuchsia-50: #fdf1f5;
+  --color-fuchsia-100: #fbe0e9;
+  --color-fuchsia-200: #f8c3d4;
+  --color-fuchsia-300: #f8a3bc;
+  --color-fuchsia-400: #ef7ca0;
+  --color-fuchsia-500: #e14f81;
+  --color-fuchsia-600: #cb2f68;
+  --color-fuchsia-700: #a71f54;
+  --color-fuchsia-800: #881a47;
+  --color-fuchsia-900: #6f163c;
+  --color-fuchsia-950: #4c0a27;
+
+  /* 东湖蓝 */
+  --color-sky-50: #ecf7fd;
+  --color-sky-100: #d5edfa;
+  --color-sky-200: #a9dbf4;
+  --color-sky-300: #73c7ee;
+  --color-sky-400: #41b6e6;
+  --color-sky-500: #1f9cd4;
+  --color-sky-600: #117eb4;
+  --color-sky-700: #106693;
+  --color-sky-800: #125579;
+  --color-sky-900: #134766;
+  --color-sky-950: #0b2e44;
+
+  /* 珞珈蓝的深水——东湖蓝向深处压 */
+  --color-blue-50: #edf6fb;
+  --color-blue-100: #d6eaf5;
+  --color-blue-200: #aed4ea;
+  --color-blue-300: #78b6d9;
+  --color-blue-400: #4597c4;
+  --color-blue-500: #247bab;
+  --color-blue-600: #166290;
+  --color-blue-700: #114e75;
+  --color-blue-800: #0e4061;
+  --color-blue-900: #0c3551;
+  --color-blue-950: #082235;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -67,72 +153,77 @@
      a single latin-only file, which left Cyrillic and Vietnamese text to OS
      fallback fonts. */
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: #722ed1;
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.58 0.22 27);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.809 0.105 251.813);
-  --chart-2: oklch(0.623 0.214 259.815);
-  --chart-3: oklch(0.546 0.245 262.881);
-  --chart-4: oklch(0.488 0.243 264.376);
-  --chart-5: oklch(0.424 0.199 265.638);
+  /* 武大 VI 配色:纸上暖米底 + 墨蓝黑字;珞珈蓝主色、珞珈绿焦点环、
+     珞樱粉/黄瓦绿/秋桂黄/东湖蓝走图表色序;晨雾灰调边框。 */
+  --background: #f8f4e9;
+  --foreground: #1c2536;
+  --card: #fffef8;
+  --card-foreground: #1c2536;
+  --popover: #fffef8;
+  --popover-foreground: #1c2536;
+  --primary: #002554;
+  --primary-foreground: #f4f8ff;
+  --secondary: #e7edf3;
+  --secondary-foreground: #223349;
+  --muted: #edf0ec;
+  --muted-foreground: #5f6b76;
+  --accent: #e4efe8;
+  --accent-foreground: #143828;
+  --destructive: #b80700;
+  --destructive-foreground: #fff6f4;
+  --border: #dfe2da;
+  --input: #d5d9cf;
+  --ring: #115740;
+  --chart-1: #115740;
+  --chart-2: #41b6e6;
+  --chart-3: #ffa300;
+  --chart-4: #00797c;
+  --chart-5: #d94a7e;
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: #f2eee0;
+  --sidebar-foreground: #1c2536;
+  --sidebar-primary: #115740;
+  --sidebar-primary-foreground: #f2faf6;
+  --sidebar-accent: #e4efe8;
+  --sidebar-accent-foreground: #143828;
+  --sidebar-border: #dfe2da;
+  --sidebar-ring: #115740;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: #8b47ea;
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.371 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.809 0.105 251.813);
-  --chart-2: oklch(0.623 0.214 259.815);
-  --chart-3: oklch(0.546 0.245 262.881);
-  --chart-4: oklch(0.488 0.243 264.376);
-  --chart-5: oklch(0.424 0.199 265.638);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  /* 珞珈蓝夜底;东湖蓝担纲暗色主色(珞珈蓝在深底上看不见) */
+  --background: #0a1424;
+  --foreground: #e8eef7;
+  --card: #111e33;
+  --card-foreground: #e8eef7;
+  --popover: #111e33;
+  --popover-foreground: #e8eef7;
+  --primary: #41b6e6;
+  --primary-foreground: #04223c;
+  --secondary: #1b2c44;
+  --secondary-foreground: #dbe4f0;
+  --muted: #1a2740;
+  --muted-foreground: #9aa9bf;
+  --accent: #113428;
+  --accent-foreground: #d4e8dd;
+  --destructive: #e8402f;
+  --destructive-foreground: #fff3f1;
+  --border: #ffffff17;
+  --input: #ffffff22;
+  --ring: #41b6e6;
+  --chart-1: #2f8a67;
+  --chart-2: #41b6e6;
+  --chart-3: #ffa300;
+  --chart-4: #2a9a9d;
+  --chart-5: #ef7ca0;
+  --sidebar: #0d1930;
+  --sidebar-foreground: #e8eef7;
+  --sidebar-primary: #41b6e6;
+  --sidebar-primary-foreground: #04223c;
+  --sidebar-accent: #113428;
+  --sidebar-accent-foreground: #d4e8dd;
+  --sidebar-border: #ffffff17;
+  --sidebar-ring: #41b6e6;
 }
 
 @layer base {

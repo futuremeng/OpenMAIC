@@ -35,7 +35,7 @@ function slideContent(): SlideContent {
       viewportRatio: 16 / 9,
       theme: {
         backgroundColor: '#ffffff',
-        themeColors: ['#6d28d9'],
+        themeColors: ['#115740'],
         fontColor: '#333333',
         fontName: 'Arial',
       },

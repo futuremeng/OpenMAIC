@@ -174,7 +174,7 @@ function rosterOf(
             : 'student',
           persona: str(agent.persona),
           avatar: str(agent.avatar),
-          color: /^#[0-9a-f]{6}$/i.test(str(agent.color)) ? str(agent.color) : '#8b5cf6',
+          color: /^#[0-9a-f]{6}$/i.test(str(agent.color)) ? str(agent.color) : '#237458',
         },
       ];
     });

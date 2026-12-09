@@ -59,7 +59,7 @@ describe('DefaultColorPicker', () => {
     expect(container.querySelector('input')).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(10);
     expect(screen.getByRole('button', { name: '#525252' })).not.toBeNull();
-    expect(screen.getByRole('button', { name: '#8b5cf6' })).not.toBeNull();
+    expect(screen.getByRole('button', { name: '#237458' })).not.toBeNull();
   });
 
   it('commits legacy common-color swatches immediately', () => {
@@ -188,8 +188,8 @@ describe('TextFormatToolbar color popover', () => {
 
     fireEvent.click(button);
     expect(screen.getByRole('dialog', { name: labels.color })).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '#3b82f6' }));
-    expect(onCommand).toHaveBeenNthCalledWith(1, { command: 'forecolor', value: '#3b82f6' });
+    fireEvent.click(screen.getByRole('button', { name: '#247bab' }));
+    expect(onCommand).toHaveBeenNthCalledWith(1, { command: 'forecolor', value: '#247bab' });
     expect(onCommand).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog', { name: labels.color })).toBeNull();
 

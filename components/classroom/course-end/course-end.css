@@ -13,10 +13,10 @@ body:has([data-pbl-workspace][data-expanded='true']) .ce-scene-portal {
   --ce-ink: #0f172a;
   --ce-mute: #64748b;
   --ce-line: rgba(15, 23, 42, 0.1);
-  --ce-tint: rgba(124, 58, 237, 0.06);
+  --ce-tint: rgba(17, 96, 74, 0.06);
   --ce-raised: #fff;
-  --ce-accent: #7c3aed;
-  --ce-pri: linear-gradient(180deg, #8143ef, #6d28d9);
+  --ce-accent: #17604a;
+  --ce-pri: linear-gradient(180deg, #8143ef, #115740);
   --ce-scrim: rgba(30, 20, 60, 0.26);
   --ce-card-sh: 0 1px 2px rgba(15, 23, 42, 0.05), 0 24px 56px -16px rgba(76, 29, 149, 0.34);
   --ce-medal-shadow: rgba(49, 16, 102, 0.34);
@@ -37,14 +37,14 @@ body:has([data-pbl-workspace][data-expanded='true']) .ce-scene-portal {
   --ce-ink: #f8fafc;
   --ce-mute: #94a3b8;
   --ce-line: rgba(255, 255, 255, 0.12);
-  --ce-tint: rgba(167, 139, 250, 0.09);
+  --ce-tint: rgba(74, 150, 121, 0.09);
   --ce-raised: #1b2336;
-  --ce-accent: #a78bfa;
-  --ce-pri: linear-gradient(180deg, #8b5cf6, #7c3aed);
+  --ce-accent: #4a9679;
+  --ce-pri: linear-gradient(180deg, #237458, #17604a);
   --ce-scrim: rgba(5, 6, 20, 0.7);
   --ce-card-sh:
     0 1px 2px rgba(0, 0, 0, 0.3), 0 28px 64px -16px rgba(0, 0, 0, 0.72),
-    0 0 0 1px rgba(167, 139, 250, 0.08);
+    0 0 0 1px rgba(74, 150, 121, 0.08);
   --ce-medal-shadow: rgba(0, 0, 0, 0.6);
 }
 @keyframes ce-fade {

@@ -219,7 +219,7 @@ describe.skipIf(!REQUIRED)('frozen interactive HTML in Chromium', () => {
       await load(
         page,
         await emittedFixture(`<!doctype html><html><head>
-          <style>#box{width:120px;height:120px;background:#6d28d9;animation:pulse .1s infinite alternate}@keyframes pulse{to{transform:scale(1.2)}}</style>
+          <style>#box{width:120px;height:120px;background:#115740;animation:pulse .1s infinite alternate}@keyframes pulse{to{transform:scale(1.2)}}</style>
         </head><body><div id="box"></div><output id="counter">0</output><output id="worker-status">pending</output><script>
           var count=0; setInterval(function(){ document.getElementById('counter').textContent=String(++count); },20);
           try {

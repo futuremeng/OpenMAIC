@@ -13,7 +13,7 @@ const audio: PPTAudioElement = {
   height: 48,
   rotate: 0,
   fixedRatio: true,
-  color: '#7c3aed',
+  color: '#17604a',
   loop: false,
   autoplay: false,
   src: 'https://cdn.example.com/lesson-intro.mp3',

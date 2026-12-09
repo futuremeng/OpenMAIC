@@ -1181,7 +1181,7 @@ export function Roundtable({
                           isCueUser
                             ? 'border-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.4)] animate-pulse'
                             : activeRole === 'user' || isInputOpen
-                              ? 'border-purple-500 shadow-[0_0_6px_rgba(168,85,247,0.3)]'
+                              ? 'border-purple-500 shadow-[0_0_6px_rgba(35, 116, 88,0.3)]'
                               : 'border-gray-300/40 dark:border-white/20 group-hover:border-purple-400/50',
                         )}
                       />
@@ -1375,7 +1375,7 @@ export function Roundtable({
                           className={cn(
                             'absolute inset-0 rounded-full border-2 transition-all duration-500',
                             activeRole === 'teacher'
-                              ? 'border-purple-500 dark:border-purple-400 shadow-[0_0_12px_rgba(168,85,247,0.4)]'
+                              ? 'border-purple-500 dark:border-purple-400 shadow-[0_0_12px_rgba(35, 116, 88,0.4)]'
                               : 'border-gray-200 dark:border-gray-700 group-hover:border-purple-300 dark:group-hover:border-purple-600',
                           )}
                         />
@@ -1429,7 +1429,7 @@ export function Roundtable({
                               <span
                                 className="inline-block text-[10px] leading-tight px-1.5 py-0.5 rounded-full text-white mt-0.5"
                                 style={{
-                                  backgroundColor: teacherConfig?.color || '#8b5cf6',
+                                  backgroundColor: teacherConfig?.color || '#237458',
                                 }}
                               >
                                 {t('settings.agentRoles.teacher')}
@@ -1603,7 +1603,7 @@ export function Roundtable({
                       className="pointer-events-auto relative group cursor-pointer"
                       onClick={handleToggleVoice}
                     >
-                      <div className="relative w-16 h-16 rounded-full bg-gradient-to-br from-purple-600 to-indigo-700 dark:from-purple-500 dark:to-indigo-600 shadow-[0_4px_20px_rgba(147,51,234,0.3)] flex items-center justify-center z-20 group-hover:scale-105 transition-transform duration-300 border border-white/20 dark:border-white/10">
+                      <div className="relative w-16 h-16 rounded-full bg-gradient-to-br from-purple-600 to-indigo-700 dark:from-purple-500 dark:to-indigo-600 shadow-[0_4px_20px_rgba(85, 22, 158,0.3)] flex items-center justify-center z-20 group-hover:scale-105 transition-transform duration-300 border border-white/20 dark:border-white/10">
                         <Mic className="w-6 h-6 text-white" />
                       </div>
                       <div className="absolute inset-0 rounded-full border-2 border-purple-500 dark:border-purple-400 opacity-40 animate-[ping_2s_ease-in-out_infinite] z-10" />
@@ -2172,7 +2172,7 @@ export function Roundtable({
                                 className={cn(
                                   'absolute inset-0 rounded-full border-2 transition-all duration-300',
                                   isSpeaking
-                                    ? 'border-purple-500 dark:border-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.4)]'
+                                    ? 'border-purple-500 dark:border-purple-400 shadow-[0_0_8px_rgba(35, 116, 88,0.4)]'
                                     : 'border-white dark:border-gray-700',
                                 )}
                               />
@@ -2368,7 +2368,7 @@ export function Roundtable({
                       isCueUser
                         ? 'border-amber-500 dark:border-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.4)] animate-pulse'
                         : activeRole === 'user' || isInputOpen
-                          ? 'border-purple-600 dark:border-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.3)]'
+                          ? 'border-purple-600 dark:border-purple-400 shadow-[0_0_8px_rgba(35, 116, 88,0.3)]'
                           : 'border-white dark:border-gray-700 group-hover:border-purple-200 dark:group-hover:border-purple-600',
                     )}
                   />

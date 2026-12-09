@@ -98,7 +98,7 @@ function fakeServices(overrides: Partial<RunStepServices> = {}) {
         role: 'teacher',
         persona: 'Patient.',
         avatar: '/avatars/teacher.png',
-        color: '#3b82f6',
+        color: '#247bab',
         priority: 10,
       },
       {

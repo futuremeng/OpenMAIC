@@ -30,10 +30,10 @@ describe('slide edit element factories', () => {
     expect(element).toMatchObject({
       id: 'shape-1',
       type: 'shape',
-      fill: '#dbeafe',
+      fill: '#d6eaf5',
       outline: {
         width: 2,
-        color: '#2563eb',
+        color: '#166290',
         style: 'solid',
       },
     });

@@ -66,7 +66,7 @@ export function ResizeHandles({
                 width: '10px',
                 height: '10px',
                 '--maic-handle-angle': `${rotate}deg`,
-                border: '1px solid var(--maic-editor-selection-color, #3b82f6)',
+                border: '1px solid var(--maic-editor-selection-color, #247bab)',
                 backgroundColor: '#fff',
                 boxSizing: 'border-box',
                 pointerEvents: 'auto',

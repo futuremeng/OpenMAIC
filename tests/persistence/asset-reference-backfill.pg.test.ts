@@ -60,7 +60,7 @@ function documentNaming(stageId: string, assetId: string): MaicDocument<Scene, S
             viewportRatio: 16 / 9,
             theme: {
               backgroundColor: '#ffffff',
-              themeColors: ['#2563eb'],
+              themeColors: ['#166290'],
               fontColor: '#111827',
               fontName: 'Inter',
             },

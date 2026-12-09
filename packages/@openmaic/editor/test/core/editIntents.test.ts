@@ -174,7 +174,7 @@ function latexElement(id: string, overrides: Partial<PPTLatexElement> = {}): PPT
     rotate: 0,
     latex: 'E = mc^2',
     html: '<span class="katex">E = mc<sup>2</sup></span>',
-    color: '#2563eb',
+    color: '#166290',
     align: 'center',
     ...overrides,
   };
@@ -207,7 +207,7 @@ function slideContent(
       background: { type: 'solid', color: '#ffffff' },
       theme: {
         backgroundColor: '#ffffff',
-        themeColors: ['#2563eb'],
+        themeColors: ['#166290'],
         fontColor: '#111827',
         fontName: 'Inter',
       },
@@ -310,7 +310,7 @@ describe('editor edit intents', () => {
       type: 'latex',
       latex: 'E = mc^2',
       html: '<span class="katex">E = mc<sup>2</sup></span>',
-      color: '#2563eb',
+      color: '#166290',
       align: 'center',
       left: 140,
       top: 160,

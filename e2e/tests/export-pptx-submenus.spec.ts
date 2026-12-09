@@ -45,7 +45,7 @@ async function seedCourse(page: Page): Promise<string> {
             fontName: 'Arial',
             fontColor: '#111111',
             backgroundColor: '#ffffff',
-            themeColors: ['#4f46e5'],
+            themeColors: ['#174271'],
           },
           background: { type: 'solid', color: '#ffffff' },
           elements: [],

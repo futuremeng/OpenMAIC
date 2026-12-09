@@ -146,7 +146,7 @@ const elements = [
     rotate: 0,
     latex: 'x^2',
     html: '<span>x²</span>',
-    color: '#2563eb',
+    color: '#166290',
     align: 'center',
   },
   {
@@ -170,7 +170,7 @@ const elements = [
     height: 64,
     rotate: 0,
     fixedRatio: true,
-    color: '#7c3aed',
+    color: '#17604a',
     loop: false,
     autoplay: false,
     src: 'lesson.mp3',
@@ -194,7 +194,7 @@ const slide = {
   viewportRatio: 0.5625,
   theme: {
     backgroundColor: '#ffffff',
-    themeColors: ['#2563eb'],
+    themeColors: ['#166290'],
     fontColor: '#111111',
     fontName: 'Arial',
   },

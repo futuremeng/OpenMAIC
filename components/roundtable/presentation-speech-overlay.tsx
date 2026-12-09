@@ -398,7 +398,7 @@ export function PresentationBubbleCard({
         buttonState &&
         buttonState !== 'none' &&
         (() => {
-          const barsColor = bubble.role === 'agent' ? '#3b82f6' : '#a855f7';
+          const barsColor = bubble.role === 'agent' ? '#247bab' : '#6c31bb';
 
           if (buttonState === 'play') {
             return (

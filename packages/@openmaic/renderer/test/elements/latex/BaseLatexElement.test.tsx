@@ -153,7 +153,7 @@ describe('BaseLatexElement — fit-scale re-measures after fonts settle', () => 
     const { container } = render(
       <BaseLatexElement
         elementInfo={latex('<span class="katex-display">E = mc<sup>2</sup></span>', {
-          color: '#2563eb',
+          color: '#166290',
           align: 'right',
         })}
       />,

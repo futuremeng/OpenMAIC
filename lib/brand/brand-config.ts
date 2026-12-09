@@ -30,5 +30,5 @@ export const DEFAULT_BRAND: BrandConfig = {
   logoSrc: '/logo-horizontal.png',
   logoHasWordmark: true,
   markSrc: '/openmaic-mark.png',
-  themeColor: '#722ed1',
+  themeColor: '#002554',
 };

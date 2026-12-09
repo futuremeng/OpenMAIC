@@ -18,7 +18,7 @@ const shape: PPTShapeElement = {
   rotate: 0,
   viewBox: [220, 120],
   path: 'M 0 0 L 220 0 L 220 120 L 0 120 Z',
-  fill: '#dbeafe',
+  fill: '#d6eaf5',
   fixedRatio: false,
   text: {
     content: '<p>Shape label</p>',

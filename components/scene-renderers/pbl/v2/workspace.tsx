@@ -76,13 +76,14 @@ function streamStatusForEvaluationKind(kind: unknown): StreamStatus {
 }
 
 const PBL_WORKSPACE_THEME = {
-  '--background': 'oklch(0.205 0.055 264)',
+  /* 武大 VI:珞珈蓝夜底 + 珞珈绿主色(亮版,深底上立得住) */
+  '--background': 'oklch(0.20 0.05 262)',
   '--foreground': 'oklch(0.962 0.016 260)',
   '--card': 'oklch(0.285 0.055 263)',
   '--card-foreground': 'oklch(0.97 0.014 260)',
   '--popover': 'oklch(0.265 0.055 263)',
   '--popover-foreground': 'oklch(0.97 0.014 260)',
-  '--primary': '#9d8cff',
+  '--primary': '#4a9679',
   '--primary-foreground': 'oklch(0.99 0.005 260)',
   '--secondary': 'oklch(0.32 0.052 260)',
   '--secondary-foreground': 'oklch(0.95 0.016 260)',
@@ -93,7 +94,7 @@ const PBL_WORKSPACE_THEME = {
   '--destructive': 'oklch(0.66 0.19 25)',
   '--border': 'oklch(0.74 0.055 262 / 0.22)',
   '--input': 'oklch(0.68 0.05 262 / 0.3)',
-  '--ring': 'oklch(0.73 0.12 282)',
+  '--ring': 'oklch(0.7 0.1 165)',
 } satisfies CSSVariableProperties;
 
 interface CompleteTaskPayload {
@@ -453,9 +454,9 @@ function WorkspaceTopBar({
         gridTemplateColumns: `${panelWidths.sidebar}fr 6px ${panelWidths.chat}fr 6px ${panelWidths.submission}fr`,
       }}
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(157,140,255,0.20),transparent_30%),radial-gradient(circle_at_78%_0%,rgba(34,211,238,0.13),transparent_26%),linear-gradient(90deg,rgba(255,255,255,0.05),transparent_34%,rgba(255,255,255,0.035))]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(74, 150, 121,0.20),transparent_30%),radial-gradient(circle_at_78%_0%,rgba(34,211,238,0.13),transparent_26%),linear-gradient(90deg,rgba(255,255,255,0.05),transparent_34%,rgba(255,255,255,0.035))]" />
       <div className="relative flex min-w-0 flex-1 items-center gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-violet-200/25 bg-violet-100/[0.08] shadow-[0_0_24px_rgba(157,140,255,0.18)]">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-violet-200/25 bg-violet-100/[0.08] shadow-[0_0_24px_rgba(74, 150, 121,0.18)]">
           <Image
             src="/openmaic-mark.png"
             alt="OpenMAIC"
@@ -513,13 +514,13 @@ function WorkspaceTopBar({
                   className={cn(
                     'h-1.5 min-w-4 flex-1 rounded-full transition-colors',
                     completed && 'bg-cyan-300/70 shadow-[0_0_12px_rgba(103,232,249,0.30)]',
-                    active && 'bg-violet-300 shadow-[0_0_16px_rgba(167,139,250,0.42)]',
+                    active && 'bg-violet-300 shadow-[0_0_16px_rgba(74, 150, 121,0.42)]',
                     !active && !completed && 'bg-slate-500/35',
                   )}
                 />
                 {active && (
                   <div
-                    className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/50 bg-violet-300 shadow-[0_0_18px_rgba(167,139,250,0.58)] transition-[left] duration-500 ease-out"
+                    className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/50 bg-violet-300 shadow-[0_0_18px_rgba(74, 150, 121,0.58)] transition-[left] duration-500 ease-out"
                     style={{ left: `${milestoneProgressFraction(milestone) * 100}%` }}
                   />
                 )}
@@ -621,7 +622,7 @@ function WorkspaceResizeHandle({
       />
       <div
         className={cn(
-          'absolute left-1/2 top-1/2 h-10 w-px -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/60 opacity-0 shadow-[0_0_14px_rgba(157,140,255,0.28)] transition-all',
+          'absolute left-1/2 top-1/2 h-10 w-px -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/60 opacity-0 shadow-[0_0_14px_rgba(74, 150, 121,0.28)] transition-all',
           'group-hover:h-14 group-hover:opacity-100',
           active && 'h-16 opacity-100',
         )}

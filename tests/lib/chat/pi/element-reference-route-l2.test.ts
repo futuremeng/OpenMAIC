@@ -1184,7 +1184,7 @@ describe('PPT element reference Route → Director → real call_agent L2', () =
         legends: ['测量值'],
         series: [[180, 145, 112, 88]],
       },
-      themeColors: ['#7c3aed'],
+      themeColors: ['#17604a'],
       left: 10,
       top: 20,
       width: 640,

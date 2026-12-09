@@ -5,8 +5,8 @@
    raised surface, the violet step badge, the ink ramp. */
 .ws-tour {
   --ws-tour-mask: rgba(15, 23, 42, 0.5);
-  --ws-tour-ring: rgba(167, 139, 250, 0.95);
-  --ws-tour-glow: rgba(124, 58, 237, 0.38);
+  --ws-tour-ring: rgba(74, 150, 121, 0.95);
+  --ws-tour-glow: rgba(17, 96, 74, 0.38);
   --ws-tour-spring: cubic-bezier(0.32, 1.18, 0.56, 1);
   --ws-tour-glide: cubic-bezier(0.32, 0.72, 0, 1);
   position: fixed;
@@ -20,7 +20,7 @@
 
 .dark .ws-tour {
   --ws-tour-mask: rgba(2, 6, 23, 0.68);
-  --ws-tour-glow: rgba(167, 139, 250, 0.32);
+  --ws-tour-glow: rgba(74, 150, 121, 0.32);
 }
 
 .ws-tour-leaving {
@@ -111,7 +111,7 @@
 .dark .ws-tour-card {
   box-shadow:
     0 24px 60px -18px rgba(0, 0, 0, 0.7),
-    0 0 0 1px rgba(167, 139, 250, 0.12);
+    0 0 0 1px rgba(74, 150, 121, 0.12);
 }
 
 .ws-tour-progress {
@@ -123,7 +123,7 @@
   display: block;
   height: 100%;
   transform-origin: left;
-  background: linear-gradient(90deg, #8b5cf6, #7c3aed);
+  background: linear-gradient(90deg, #237458, #17604a);
   transition: transform 380ms var(--ws-tour-glide);
 }
 
@@ -282,9 +282,9 @@
 
 .ws-tour-btn-primary,
 .ws-tour-btn-primary:hover {
-  background: #7c3aed;
+  background: #17604a;
   color: #fff;
-  box-shadow: 0 4px 12px -4px rgba(124, 58, 237, 0.55);
+  box-shadow: 0 4px 12px -4px rgba(17, 96, 74, 0.55);
 }
 
 .ws-tour-btn-primary:hover {
@@ -363,9 +363,9 @@
 /* Outside the workbench shell (the project workbench plays this tour too) the shell's
    tokens are not in scope: the tour carries the ones it uses. Kept equal to `.ws-root`. */
 .ws-tour-standalone {
-  --ws-accent: #7c3aed;
-  --ws-accent-thread: rgba(124, 58, 237, 0.32);
-  --ws-accent-wash: rgba(124, 58, 237, 0.08);
+  --ws-accent: #17604a;
+  --ws-accent-thread: rgba(17, 96, 74, 0.32);
+  --ws-accent-wash: rgba(17, 96, 74, 0.08);
   --ws-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   --ws-ink: #0f172a;
   --ws-ink-mute: #64748b;
@@ -384,9 +384,9 @@
 
 .dark .ws-tour-standalone {
   --ws-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
-  --ws-accent: #a78bfa;
-  --ws-accent-thread: rgba(167, 139, 250, 0.36);
-  --ws-accent-wash: rgba(167, 139, 250, 0.1);
+  --ws-accent: #4a9679;
+  --ws-accent-thread: rgba(74, 150, 121, 0.36);
+  --ws-accent-wash: rgba(74, 150, 121, 0.1);
   --ws-ink: #f8fafc;
   --ws-ink-mute: #94a3b8;
   --ws-ink-soft: #cbd5e1;

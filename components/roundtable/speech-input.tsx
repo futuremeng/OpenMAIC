@@ -101,7 +101,7 @@ export function SpeechTextInput({
           'w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0',
           sending
             ? 'bg-gray-500/50 cursor-not-allowed'
-            : 'bg-purple-600 hover:bg-purple-700 shadow-[0_4px_16px_rgba(147,51,234,0.3)]',
+            : 'bg-purple-600 hover:bg-purple-700 shadow-[0_4px_16px_rgba(85, 22, 158,0.3)]',
         )}
       >
         {sending ? (
@@ -158,7 +158,7 @@ export function SpeechVoicePanel({
         className="relative group cursor-pointer bg-transparent border-none p-0"
         onClick={onToggle}
       >
-        <div className="relative w-12 h-12 rounded-full bg-gradient-to-br from-purple-600 to-indigo-700 shadow-[0_4px_20px_rgba(147,51,234,0.3)] flex items-center justify-center group-hover:scale-105 transition-transform duration-300 border border-white/20">
+        <div className="relative w-12 h-12 rounded-full bg-gradient-to-br from-purple-600 to-indigo-700 shadow-[0_4px_20px_rgba(85, 22, 158,0.3)] flex items-center justify-center group-hover:scale-105 transition-transform duration-300 border border-white/20">
           <Mic className={cn('w-5 h-5 text-white', processing && 'opacity-60')} />
         </div>
         {processing ? (

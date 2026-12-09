@@ -18,7 +18,7 @@ const agent = (id: string, name: string, role: string): RosterAgent => ({
   role,
   persona: `${name} persona`,
   avatar: `/avatars/${id}.png`,
-  color: '#3b82f6',
+  color: '#247bab',
 });
 
 let root: Root;

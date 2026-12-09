@@ -7,18 +7,18 @@
 
 /** Color palette cycled for generated agents */
 export const AGENT_COLOR_PALETTE = [
-  '#3b82f6',
+  '#247bab',
   '#10b981',
   '#f59e0b',
   '#ec4899',
   '#06b6d4',
-  '#8b5cf6',
+  '#237458',
   '#f97316',
   '#14b8a6',
   '#e11d48',
-  '#6366f1',
+  '#2a5c90',
   '#84cc16',
-  '#a855f7',
+  '#6c31bb',
 ] as const;
 
 /**

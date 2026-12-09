@@ -279,7 +279,7 @@ describe('interleaved quick and long steps', () => {
 
 describe('the roster reveal', () => {
   const roster = [
-    { id: 't', name: 'Ms Chen', role: 'teacher', avatar: '/avatars/teacher.png', color: '#3b82f6' },
+    { id: 't', name: 'Ms Chen', role: 'teacher', avatar: '/avatars/teacher.png', color: '#247bab' },
     { id: 's1', name: 'Lin', role: 'student', avatar: '/avatars/a.png', color: '#10b981' },
     { id: 's2', name: 'Bo', role: 'student', avatar: '/avatars/b.png', color: 'not-a-colour' },
   ];
@@ -299,7 +299,7 @@ describe('the roster reveal', () => {
     expect(view(frames, 2900).roster).toBeNull();
     const cast = view(frames, 3100).roster;
     expect(cast?.map((agent) => agent.name)).toEqual(['Ms Chen', 'Lin', 'Bo']);
-    expect(cast?.[2].color).toBe('#8b5cf6');
+    expect(cast?.[2].color).toBe('#237458');
   });
 
   it('a screen that fell behind still stops at the cast', () => {

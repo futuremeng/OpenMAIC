@@ -487,7 +487,7 @@ export async function freshBrowser(): Promise<void> {
 
 const THEME = {
   backgroundColor: '#ffffff',
-  themeColors: ['#2563eb'],
+  themeColors: ['#166290'],
   fontColor: '#111827',
   fontName: 'Inter',
 };

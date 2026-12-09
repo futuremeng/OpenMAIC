@@ -107,7 +107,7 @@ export function createDefaultChartElement(id: string, chartType: ChartType): PPT
       legends: ['Series 1'],
       series: [[24, 36, 28, 42]],
     },
-    themeColors: ['#5b8def', '#8b5cf6', '#10b981', '#f59e0b'],
+    themeColors: ['#5b8def', '#237458', '#10b981', '#f59e0b'],
     textColor: '#333333',
     lineColor: '#d4d4d8',
   };
@@ -155,7 +155,7 @@ export function createDefaultAudioElement(id: string, asset: EditorAsset): PPTAu
     height: 48,
     rotate: 0,
     fixedRatio: true,
-    color: '#7c3aed',
+    color: '#17604a',
     loop: false,
     autoplay: false,
     src: asset.src,

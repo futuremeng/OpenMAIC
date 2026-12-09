@@ -46,7 +46,7 @@ describe.skipIf(!executable)('real Chromium previews through tsx', () => {
             viewportRatio: 0.5625,
             theme: {
               backgroundColor: '#fff',
-              themeColors: ['#2563eb'],
+              themeColors: ['#166290'],
               fontColor: '#111',
               fontName: 'sans-serif',
             },
@@ -55,7 +55,7 @@ describe.skipIf(!executable)('real Chromium previews through tsx', () => {
         },
         interactive: {
           type: 'interactive',
-          html: '<!doctype html><html><body style="background:#2563eb">Preview</body></html>',
+          html: '<!doctype html><html><body style="background:#166290">Preview</body></html>',
         },
         quiz: { type: 'quiz', questions: [] },
         pbl: { type: 'pbl' },

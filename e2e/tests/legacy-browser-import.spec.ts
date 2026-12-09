@@ -69,7 +69,7 @@ async function seedLegacyDatabase(page: Page, stageId: string, name: string): Pr
               viewportRatio: 0.5625,
               theme: {
                 backgroundColor: '#ffffff',
-                themeColors: ['#2563eb'],
+                themeColors: ['#166290'],
                 fontColor: '#111827',
                 fontName: 'Inter',
               },

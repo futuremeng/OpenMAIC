@@ -23,7 +23,7 @@ const content: SlideContent = {
     viewportRatio: 0.5625,
     theme: {
       backgroundColor: '#ffffff',
-      themeColors: ['#7c3aed'],
+      themeColors: ['#17604a'],
       fontColor: '#333333',
       fontName: 'Inter',
     },

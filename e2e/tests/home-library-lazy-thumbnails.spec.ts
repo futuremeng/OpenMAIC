@@ -32,7 +32,7 @@ async function seedCourse(page: Page, stageId: string, name: string, updatedAt: 
             viewportSize: 1000,
             viewportRatio: 0.5625,
             theme: defaultTheme,
-            background: { type: 'solid', color: '#1e3a8a' },
+            background: { type: 'solid', color: '#0c3551' },
             elements: [],
           },
         },

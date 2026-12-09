@@ -21,8 +21,8 @@ export function AlignmentGuides({ guides, viewportStyles, canvasScale }: Alignme
           top: viewportStyles.top + guide.axis.y * canvasScale,
           width: vertical ? 0 : guide.length * canvasScale,
           height: vertical ? guide.length * canvasScale : 0,
-          borderLeft: vertical ? '1px dashed #7c3aed' : undefined,
-          borderTop: vertical ? undefined : '1px dashed #7c3aed',
+          borderLeft: vertical ? '1px dashed #17604a' : undefined,
+          borderTop: vertical ? undefined : '1px dashed #17604a',
           transform: vertical ? 'translateX(-0.5px)' : 'translateY(-0.5px)',
           pointerEvents: 'none',
         }}

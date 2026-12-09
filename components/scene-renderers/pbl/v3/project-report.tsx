@@ -274,7 +274,7 @@ export function ProjectReport({
               </div>
               <button
                 ref={shareTrigger}
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-white/40 bg-violet-100 px-5 py-3 text-sm font-semibold text-violet-950 shadow-[0_4px_20px_rgba(167,139,250,0.15)] transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-200"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-white/40 bg-violet-100 px-5 py-3 text-sm font-semibold text-violet-950 shadow-[0_4px_20px_rgba(74, 150, 121,0.15)] transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-200"
                 onClick={() => setShareOpen(true)}
               >
                 {t('pblV3.share.open')}

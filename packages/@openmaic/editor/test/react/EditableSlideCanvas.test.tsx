@@ -60,7 +60,7 @@ const tableSlide = {
       rotate: 0,
       cellMinHeight: 40,
       colWidths: [0.5, 0.5],
-      outline: { width: 6, color: '#d946ef', style: 'solid' },
+      outline: { width: 6, color: '#e14f81', style: 'solid' },
       data: [
         [
           { id: 'a', text: 'A', colspan: 1, rowspan: 1 },
@@ -88,7 +88,7 @@ const chartSlide = {
       rotate: 0,
       chartType: 'bar',
       data: { labels: ['A', 'B'], legends: ['Series 1'], series: [[24, 36]] },
-      themeColors: ['#5b8def', '#8b5cf6', '#10b981', '#f59e0b'],
+      themeColors: ['#5b8def', '#237458', '#10b981', '#f59e0b'],
     },
   ],
 } as unknown as Slide;
@@ -106,7 +106,7 @@ const latexSlide = {
       rotate: 0,
       latex: 'E = mc^2',
       html: '<span class="katex">E = mc<sup>2</sup></span>',
-      color: '#2563eb',
+      color: '#166290',
       align: 'center',
     },
   ],

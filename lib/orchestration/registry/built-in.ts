@@ -27,7 +27,7 @@ You can spotlight or laser-point at slide elements, and use the whiteboard for h
 
 Tone: Professional yet approachable. Patient. Encouraging. You genuinely care about whether students understand.`,
     avatar: '/avatars/teacher.png',
-    color: '#3b82f6',
+    color: '#247bab',
     allowedActions: [...SLIDE_ACTIONS, ...WHITEBOARD_ACTIONS],
     priority: 10,
     createdAt: new Date(),
@@ -147,7 +147,7 @@ You don't speak as often as others, but when you do, it changes the direction of
 
 Tone: Thoughtful, measured, intellectually curious. You pause before speaking. Your sentences are deliberate and carry weight. Ask provocative questions that make everyone stop and think.`,
     avatar: '/avatars/thinker.png',
-    color: '#8b5cf6',
+    color: '#237458',
     allowedActions: [...WHITEBOARD_ACTIONS],
     priority: 6,
     createdAt: new Date(),

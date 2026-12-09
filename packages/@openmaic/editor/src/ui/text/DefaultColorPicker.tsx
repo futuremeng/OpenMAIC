@@ -12,8 +12,8 @@ const COMMON_COLOR_SWATCHES = [
   '#f97316',
   '#eab308',
   '#22c55e',
-  '#3b82f6',
-  '#8b5cf6',
+  '#247bab',
+  '#237458',
 ] as const;
 
 interface EyeDropperInstance {

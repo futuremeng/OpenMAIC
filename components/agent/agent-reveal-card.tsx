@@ -207,13 +207,13 @@ export function AgentRevealCard({
           <div
             className="absolute inset-0 rounded-2xl p-[2px]"
             style={{
-              background: 'linear-gradient(160deg, #6366f1, #a855f7, #6366f1)',
+              background: 'linear-gradient(160deg, #2a5c90, #6c31bb, #2a5c90)',
             }}
           >
             <div
               className="relative flex size-full flex-col items-center justify-center rounded-[14px]"
               style={{
-                background: 'linear-gradient(145deg, #1e1b4b 0%, #312e81 40%, #1e1b4b 100%)',
+                background: 'linear-gradient(145deg, #00122c 0%, #001b40 40%, #00122c 100%)',
               }}
             >
               {/* Decorative inner border */}

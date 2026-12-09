@@ -6,7 +6,7 @@ describe('DEFAULT_BRAND (single-brand build)', () => {
     expect(DEFAULT_BRAND.productName).toBe('OpenMAIC');
     expect(DEFAULT_BRAND.shortName).toBe('OpenMAIC');
     expect(DEFAULT_BRAND.markSrc).toBe('/openmaic-mark.png');
-    expect(DEFAULT_BRAND.themeColor).toBe('#722ed1');
+    expect(DEFAULT_BRAND.themeColor).toBe('#002554');
   });
 
   it('marks its horizontal logo as already containing the wordmark', () => {
