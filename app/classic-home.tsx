@@ -720,7 +720,7 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
     <div
       data-testid="home-page"
       data-mobile={mobile}
-      className="home-page min-h-[100dvh] w-full bg-gradient-to-b from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900 flex flex-col items-center p-4 pt-16 md:p-8 md:pt-16 overflow-x-hidden"
+      className="home-page min-h-[100dvh] w-full bg-gradient-to-b from-[#faf7ee] to-[#f2eee1] dark:from-[#0c1830] dark:to-[#091220] flex flex-col items-center p-4 pt-16 md:p-8 md:pt-16 overflow-x-hidden"
     >
       <input
         ref={fileInputRef}
@@ -846,11 +846,11 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
       {/* ═══ Background Decor ═══ */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div
-          className="absolute top-0 left-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl animate-pulse"
+          className="absolute top-0 left-1/4 w-96 h-96 bg-violet-500/10 rounded-full blur-3xl animate-pulse"
           style={{ animationDuration: '4s' }}
         />
         <div
-          className="absolute bottom-0 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl animate-pulse"
+          className="absolute bottom-0 right-1/4 w-96 h-96 bg-fuchsia-500/12 rounded-full blur-3xl animate-pulse"
           style={{ animationDuration: '6s' }}
         />
       </div>
@@ -1027,11 +1027,11 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                   className={cn(
                     'inline-flex h-7 items-center gap-2 rounded-full border px-2.5 text-[11px] font-medium transition-colors',
                     form.vocationalTestMode
-                      ? 'border-cyan-400/70 bg-cyan-50 text-cyan-700 shadow-[0_0_10px_rgba(6,182,212,0.16)] dark:bg-cyan-950/40 dark:text-cyan-300'
-                      : 'border-border/70 bg-background/70 text-muted-foreground hover:border-cyan-300/60 hover:text-cyan-700 dark:hover:text-cyan-300',
+                      ? 'border-indigo-400/70 bg-indigo-50 text-indigo-700 shadow-[0_0_10px_rgba(42,92,144,0.16)] dark:bg-indigo-950/40 dark:text-indigo-300'
+                      : 'border-border/70 bg-background/70 text-muted-foreground hover:border-indigo-300/60 hover:text-indigo-700 dark:hover:text-indigo-300',
                   )}
                 >
-                  <span className="rounded-full bg-cyan-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-normal text-cyan-700 dark:bg-cyan-900/45 dark:text-cyan-300">
+                  <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-normal text-indigo-700 dark:bg-indigo-900/45 dark:text-indigo-300">
                     测试功能
                   </span>
                   <Sparkles className="size-3.5" />
@@ -1039,7 +1039,7 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                   <span
                     className={cn(
                       'relative h-3.5 w-6 rounded-full transition-colors',
-                      form.vocationalTestMode ? 'bg-cyan-500' : 'bg-muted-foreground/25',
+                      form.vocationalTestMode ? 'bg-indigo-500' : 'bg-muted-foreground/25',
                     )}
                   >
                     <span
@@ -1155,10 +1155,7 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                   {currentFolder ? currentFolderClassrooms.length : classrooms.length}
                 </span>
               ) : (
-                <span
-                  aria-hidden
-                  className="h-3 w-4 rounded-sm bg-slate-200/70 dark:bg-slate-700/50 animate-pulse"
-                />
+                <span aria-hidden className="h-3 w-4 rounded-sm bg-foreground/10 animate-pulse" />
               )}
               <motion.div
                 animate={{ rotate: recentOpen ? 180 : 0 }}
@@ -2046,7 +2043,7 @@ function ClassroomCard({
       {/* Thumbnail — large radius, no border, subtle bg */}
       <div
         ref={thumbRef}
-        className="home-course-thumbnail relative w-full aspect-[16/9] rounded-2xl bg-slate-100 dark:bg-slate-800/80 overflow-hidden transition-transform duration-200 group-hover:scale-[1.02]"
+        className="home-course-thumbnail relative w-full aspect-[16/9] rounded-2xl bg-muted dark:bg-muted overflow-hidden transition-transform duration-200 group-hover:scale-[1.02]"
       >
         {cover && (cover.kind === 'interactive' || thumbWidth > 0) ? (
           cover.kind === 'slide' ? (
@@ -2068,7 +2065,7 @@ function ClassroomCard({
           <ThumbnailSkeleton />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center">
-            <div className="size-12 rounded-2xl bg-gradient-to-br from-violet-100 to-blue-100 dark:from-violet-900/30 dark:to-blue-900/30 flex items-center justify-center">
+            <div className="size-12 rounded-2xl bg-gradient-to-br from-violet-100 to-fuchsia-100 dark:from-violet-900/30 dark:to-fuchsia-900/30 flex items-center justify-center">
               <span className="text-xl opacity-50">📄</span>
             </div>
           </div>
@@ -2084,7 +2081,7 @@ function ClassroomCard({
                   'absolute bottom-2 left-2 inline-flex items-center justify-center size-5 rounded-full bg-white/70 dark:bg-slate-900/60 backdrop-blur-sm shadow-sm z-10',
                   isTaskEngineMode
                     ? 'text-amber-600 dark:text-amber-300 ring-1 ring-amber-500/35'
-                    : 'text-cyan-600 dark:text-cyan-300 ring-1 ring-cyan-500/30',
+                    : 'text-indigo-600 dark:text-indigo-300 ring-1 ring-indigo-500/30',
                 )}
               >
                 <ModeBadgeIcon className="size-3" />
