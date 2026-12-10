@@ -205,6 +205,43 @@ describe('import_pptx helpers', () => {
     ]);
   });
 
+  it('normalizes HTML entities and whitespace before titling a slide', () => {
+    // Parser output pads empty leading runs with &nbsp; entities: those must
+    // not become the page title verbatim, and a real title in a later element
+    // (or the speaker notes) must still win.
+    const padded = textSlide('s1', '<p>&nbsp;</p>');
+    padded.elements = [
+      ...(padded.elements ?? []),
+      {
+        id: 's1-real',
+        type: 'shape',
+        left: 0,
+        top: 0,
+        width: 100,
+        height: 40,
+        rotate: 0,
+        text: { content: '<p>&nbsp;&nbsp;目录&nbsp;</p>' },
+      } as unknown as Slide['elements'][number],
+    ];
+    expect(titleFromSlide(padded, 0)).toBe('目录');
+
+    // Entities decode for real, not just get skipped: named, decimal and
+    // hex references all normalize, and an escaped `&amp;nbsp;` stays the
+    // literal text instead of decoding twice.
+    const entities = textSlide('s2', '<p>Ampersands&nbsp;&amp;&lt;bracket&gt;&#65;&#x42;</p>');
+    expect(titleFromSlide(entities, 0)).toBe('Ampersands &<bracket>AB');
+    const escaped = textSlide('s3', '<p>&amp;nbsp;实体</p>');
+    expect(titleFromSlide(escaped, 0)).toBe('&nbsp;实体');
+
+    // A wholly padded slide falls through to notes, then to the positional
+    // fallback — never to a whitespace-only title.
+    const notesOnly = textSlide('s4', '<p>&nbsp;&nbsp;</p>', '  课程教学目标  ');
+    expect(titleFromSlide(notesOnly, 0)).toBe('课程教学目标');
+    const bare = textSlide('s5', '<p>&nbsp;</p>');
+    bare.elements = [];
+    expect(titleFromSlide(bare, 4)).toBe('Slide 5');
+  });
+
   it('keeps importer-produced HTML byte-exact in the slide DSL', () => {
     const html =
       '<div data-importer="raw" renderer-unknown="kept" style="line-height:1.2;white-space:pre-wrap;padding:3px;color:#aBc123;background:rgb(1, 2, 3);future-css:value"> 导入\n原样 </div>';

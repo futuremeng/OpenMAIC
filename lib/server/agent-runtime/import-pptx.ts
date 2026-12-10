@@ -113,6 +113,58 @@ export function importRequirementFor(material: { id: string; sha256?: string | n
     : `${IMPORT_PPTX_REQUIREMENT_PREFIX}${material.id}`;
 }
 
+/**
+ * Decoded named/numeric HTML entities in one pass. `&amp;` is resolved by the
+ * same single pass, so a literal `&amp;nbsp;` decodes to the visible text
+ * `&nbsp;` instead of a second round of `&nbsp;` decoding. Numeric references
+ * come back as code points, keeping `&#160;` (nbsp) out of a title.
+ */
+function decodeHtmlEntities(html: string): string {
+  return html.replace(
+    /&(nbsp|amp|lt|gt|quot|apos|#\d+|#[xX][0-9a-fA-F]+);/g,
+    (_m, entity: string) => {
+      switch (entity.toLowerCase()) {
+        case 'nbsp':
+          return '\u00a0';
+        case 'amp':
+          return '&';
+        case 'lt':
+          return '<';
+        case 'gt':
+          return '>';
+        case 'quot':
+          return '"';
+        case 'apos':
+          return "'";
+        default:
+          break;
+      }
+      const code =
+        entity[1] === 'x' || entity[1] === 'X'
+          ? Number.parseInt(entity.slice(2), 16)
+          : Number.parseInt(entity.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : _m;
+    },
+  );
+}
+
+/**
+ * Title text for one element: tags out, entities and whitespace normalized.
+ * Parser output routinely pads empty runs with `&nbsp;` entities, which
+ * survive tag stripping as a non-empty string — without this normalization an
+ * `&nbsp;`-only leading element became the whole page title.
+ */
+function titleTextOf(html: string): string {
+  return (
+    decodeHtmlEntities(stripTags(html))
+      // `\s` covers the decoded \u00a0, so padded runs collapse and trim away.
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
+}
+
 export function titleFromSlide(slide: Slide, index: number): string {
   for (const element of slide.elements ?? []) {
     const rec = element as {
@@ -121,11 +173,13 @@ export function titleFromSlide(slide: Slide, index: number): string {
       text?: { content?: string };
     };
     let text = '';
-    if (rec.type === 'text') text = stripTags(rec.content ?? '');
-    else if (rec.type === 'shape') text = stripTags(rec.text?.content ?? '');
+    if (rec.type === 'text') text = titleTextOf(rec.content ?? '');
+    else if (rec.type === 'shape') text = titleTextOf(rec.text?.content ?? '');
     if (text) return text.slice(0, 80);
   }
-  const notes = slide.script?.replace(/\s+/g, ' ').trim();
+  const notes = decodeHtmlEntities(slide.script ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (notes) return notes.slice(0, 80);
   return `Slide ${index + 1}`;
 }
