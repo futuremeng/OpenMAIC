@@ -1262,6 +1262,7 @@
     "formatListSeparator": "、",
     "generateFailed": "生成課堂失敗，請重試",
     "requirementPlaceholder": "輸入你想學的任何內容，例如：\n「從零學 Python，30 分鐘寫出第一個程式」\n「用白板為我講解傅立葉轉換」\n「阿瓦隆桌遊怎麼玩」",
+    "requirementPlaceholderFromLibrary": "輸入你想學的任何內容，例如：\n{{examples}}",
     "requirementRequired": "請輸入課程需求",
     "fileTooLarge": "檔案過大，請壓縮或分割後重試。",
     "courseMaterialCountLimit": "最多可上傳 5 個課程材料檔案",

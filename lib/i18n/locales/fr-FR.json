@@ -1262,6 +1262,7 @@
     "formatListSeparator": ", ",
     "generateFailed": "Échec de la génération de la classe, veuillez réessayer",
     "requirementPlaceholder": "Dites-moi ce que vous voulez apprendre, par exemple :\n« Apprends-moi Python en partant de zéro en 30 minutes »\n« Explique la transformation de Fourier au tableau »\n« Comment jouer au jeu de société Avalon »",
+    "requirementPlaceholderFromLibrary": "Dites-moi ce que vous voulez apprendre, par exemple :\n{{examples}}",
     "requirementRequired": "Veuillez saisir vos attentes pour le cours",
     "fileTooLarge": "Fichier trop volumineux. Compressez-le ou scindez-le, puis réessayez.",
     "courseMaterialCountLimit": "Vous pouvez envoyer jusqu’à 5 supports de cours",

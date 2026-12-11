@@ -1262,6 +1262,7 @@
     "formatListSeparator": ", ",
     "generateFailed": "Kurs konnte nicht erstellt werden. Bitte versuche es erneut.",
     "requirementPlaceholder": "Beschreibe, was du lernen möchtest, z. B.\n\"Bring mir Python in 30 Minuten von Grund auf bei\"\n\"Erkläre die Fourier-Transformation am Whiteboard\"\n\"Wie spielt man das Brettspiel Avalon?\"",
+    "requirementPlaceholderFromLibrary": "Beschreibe, was du lernen möchtest, z. B.\n{{examples}}",
     "requirementRequired": "Bitte gib die Kursanforderungen ein",
     "fileTooLarge": "Datei zu groß. Komprimieren oder teilen Sie die Datei und versuchen Sie es erneut.",
     "courseMaterialCountLimit": "Du kannst bis zu 5 Dateien als Kursmaterial hochladen",

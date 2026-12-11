@@ -110,6 +110,8 @@ import { FolderCard } from '@/components/discovery/folder-card';
 import { NewFolderDialog } from '@/components/discovery/folder-dialogs';
 import { MoveToFolderMenu } from '@/components/discovery/move-to-folder-menu';
 import { LibrarySkeleton } from '@/components/discovery/library-skeleton';
+import { TextbookSection } from '@/components/discovery/textbook-section';
+import { groupClassroomsByTextbook, pickLibraryExamples } from '@/lib/utils/textbook';
 import { LiveInteractiveCover } from '@/components/discovery/live-interactive-cover';
 import { SlideThumbnail } from '@/components/slide-renderer/SlideThumbnail';
 import type { CourseThumbnail } from '@/lib/utils/course-cover';
@@ -541,6 +543,16 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
   }, [classrooms, thumbnails]);
   const currentFolder = folders.find((f) => f.id === currentFolderId);
 
+  // Root-view textbook grouping: only the root (non-search, no folder) view
+  // groups, and only when the library actually carries textbook-tagged
+  // courses — a fresh library renders exactly the flat grid it always did.
+  const isRootLibraryView = !isSearching && currentFolderId === undefined;
+  const textbookGrouping = useMemo(
+    () => groupClassroomsByTextbook(visibleClassrooms),
+    [visibleClassrooms],
+  );
+  const showTextbookGroups = isRootLibraryView && textbookGrouping.groups.length > 0;
+
   const listedStageIds = useMemo(() => new Set(classrooms.map((c) => c.id)), [classrooms]);
   const runByStageId = useMemo(() => runsByCourse(runs), [runs]);
   // Runs whose course is not in the library yet are cards of their own.
@@ -694,6 +706,22 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
     input.style.height = `${Math.min(144, Math.max(48, input.scrollHeight))}px`;
   }, [mobile, form.requirement]);
 
+  // The composer's background hint: real course titles from the library double
+  // as examples of what one can ask for, so the placeholder reflects the
+  // courses actually on hand instead of a static generic set. A stable draw
+  // per library state (rotating across loads); empty when no titled course
+  // exists, and the static placeholder keeps its job as the fallback.
+  const libraryPlaceholderExamples = useMemo(
+    () => pickLibraryExamples(classrooms.map((c) => c.name)),
+    [classrooms],
+  );
+  const requirementPlaceholder =
+    libraryPlaceholderExamples.length > 0 && !mobile
+      ? t('upload.requirementPlaceholderFromLibrary', {
+          examples: libraryPlaceholderExamples.map((name) => `「${name}」`).join('\n'),
+        })
+      : t(mobile ? 'home.mobilePlaceholder' : 'upload.requirementPlaceholder');
+
   const generationToolbar = (
     <GenerationToolbar
       maxDocumentBytes={maxDocumentBytes}
@@ -714,6 +742,58 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
         setSettingsOpen(true);
       }}
     />
+  );
+
+  // A course tile in the active view. Shared by the flat grid and the textbook
+  // groups so both render the identical card (cover, run status, folder
+  // actions, search badge).
+  const renderCourseTile = (classroom: StageListItem, index: number) => (
+    <motion.div
+      key={classroom.id}
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.04, duration: 0.35, ease: 'easeOut' }}
+    >
+      <ClassroomCard
+        mobile={mobile}
+        classroom={classroom}
+        cover={thumbnails[classroom.id]}
+        requestThumbnail={requestThumbnail}
+        formatDate={formatDate}
+        runStatus={(() => {
+          const run = runByStageId.get(classroom.id);
+          return run ? courseRunStatus(run) : null;
+        })()}
+        onDelete={handleDelete}
+        onRename={handleRename}
+        confirmingDelete={pendingDeleteId === classroom.id}
+        onConfirmDelete={() => confirmDelete(classroom.id)}
+        onCancelDelete={() => setPendingDeleteId(null)}
+        onClick={() => {
+          setHistoryOpen(false);
+          const run = runByStageId.get(classroom.id);
+          router.push(run ? courseRunHref(run) : `/classroom/${classroom.id}`);
+        }}
+        overlay={
+          <>
+            <MoveToFolderMenu
+              variant={mobile ? 'items' : 'icon'}
+              folders={folders}
+              currentFolderId={classroom.folderId}
+              onMove={(folderId) => handleMoveCourse(classroom.id, folderId)}
+              onCreateAndMove={handleCreateAndMove(classroom.id)}
+            />
+            {/* Search view: show the owning folder as a badge. */}
+            {!mobile && isSearching && classroom.folderId && (
+              <span className="absolute bottom-2 left-2 z-10 inline-flex items-center gap-1 rounded-md bg-violet-500/80 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm pointer-events-none">
+                <Folder className="size-2.5" />
+                {folderNameById.get(classroom.folderId) ?? ''}
+              </span>
+            )}
+          </>
+        }
+      />
+    </motion.div>
   );
 
   return (
@@ -908,7 +988,7 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
               ref={textareaRef}
               data-testid="home-requirement"
               aria-label={t('home.mobilePlaceholder')}
-              placeholder={t(mobile ? 'home.mobilePlaceholder' : 'upload.requirementPlaceholder')}
+              placeholder={requirementPlaceholder}
               className="w-full resize-none border-0 bg-transparent px-4 pt-1 pb-2 text-[13px] leading-relaxed placeholder:text-muted-foreground/40 focus:outline-none min-h-[140px] max-h-[300px]"
               value={form.requirement}
               onChange={(e) => updateForm('requirement', e.target.value)}
@@ -1425,55 +1505,35 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                           </motion.div>
                         ))}
 
-                      {/* Course tiles for the active view. */}
-                      {visibleClassrooms.map((classroom, i) => (
-                        <motion.div
-                          key={classroom.id}
-                          initial={{ opacity: 0, y: 16 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: i * 0.04, duration: 0.35, ease: 'easeOut' }}
-                        >
-                          <ClassroomCard
-                            mobile={mobile}
-                            classroom={classroom}
-                            cover={thumbnails[classroom.id]}
-                            requestThumbnail={requestThumbnail}
-                            formatDate={formatDate}
-                            runStatus={(() => {
-                              const run = runByStageId.get(classroom.id);
-                              return run ? courseRunStatus(run) : null;
-                            })()}
-                            onDelete={handleDelete}
-                            onRename={handleRename}
-                            confirmingDelete={pendingDeleteId === classroom.id}
-                            onConfirmDelete={() => confirmDelete(classroom.id)}
-                            onCancelDelete={() => setPendingDeleteId(null)}
-                            onClick={() => {
-                              setHistoryOpen(false);
-                              const run = runByStageId.get(classroom.id);
-                              router.push(run ? courseRunHref(run) : `/classroom/${classroom.id}`);
-                            }}
-                            overlay={
-                              <>
-                                <MoveToFolderMenu
-                                  variant={mobile ? 'items' : 'icon'}
-                                  folders={folders}
-                                  currentFolderId={classroom.folderId}
-                                  onMove={(folderId) => handleMoveCourse(classroom.id, folderId)}
-                                  onCreateAndMove={handleCreateAndMove(classroom.id)}
-                                />
-                                {/* Search view: show the owning folder as a badge. */}
-                                {!mobile && isSearching && classroom.folderId && (
-                                  <span className="absolute bottom-2 left-2 z-10 inline-flex items-center gap-1 rounded-md bg-violet-500/80 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm pointer-events-none">
-                                    <Folder className="size-2.5" />
-                                    {folderNameById.get(classroom.folderId) ?? ''}
-                                  </span>
-                                )}
-                              </>
-                            }
-                          />
-                        </motion.div>
-                      ))}
+                      {/* Course tiles for the active view. The root view of a
+                            library with textbook-tagged courses groups its
+                            unfiled courses by textbook, one collapsible section
+                            per book; folders, search, folder views and a
+                            textbook-less library all stay flat. No-tag courses
+                            keep their place, ungrouped. */}
+                      {showTextbookGroups ? (
+                        <>
+                          {textbookGrouping.groups.map((group, gi) => (
+                            <div key={group.textbook} className="col-span-full">
+                              <TextbookSection
+                                textbook={group.textbook}
+                                courseCount={group.courses.length}
+                              >
+                                <div className="home-library-grid grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-8 pt-5">
+                                  {group.courses.map((classroom, i) =>
+                                    renderCourseTile(classroom, gi + i),
+                                  )}
+                                </div>
+                              </TextbookSection>
+                            </div>
+                          ))}
+                          {textbookGrouping.untagged.map((classroom, i) =>
+                            renderCourseTile(classroom, i),
+                          )}
+                        </>
+                      ) : (
+                        visibleClassrooms.map((classroom, i) => renderCourseTile(classroom, i))
+                      )}
                     </motion.div>
                   </AnimatePresence>
                 </div>
