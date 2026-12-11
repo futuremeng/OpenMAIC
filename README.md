@@ -238,7 +238,7 @@ DATABASE_URL=postgres://openmaic:openmaic-dev@127.0.0.1:5432/openmaic
 pnpm dev
 ```
 
-Open **http://localhost:3000** and start learning! Without a `DATABASE_URL` the
+Open **http://localhost:6000** and start learning! Without a `DATABASE_URL` the
 server refuses to start and tells you how to provide one (see
 [Server-backed persistence](#server-backed-persistence-postgresql)).
 
