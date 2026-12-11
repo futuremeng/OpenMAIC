@@ -78,11 +78,7 @@ describe('renderThreadMarkdown', () => {
         },
       ],
     } as unknown as PBLProjectV2;
-    const md = renderThreadMarkdown(
-      project,
-      makeLearnerState(),
-      new Map([['u1', 5_000]]),
-    );
+    const md = renderThreadMarkdown(project, makeLearnerState(), new Map([['u1', 5_000]]));
     expect(md).toContain('## 存档(1 份)');
     expect(md).toContain('从「m1」分叉');
     expect(md).toContain('🎙 0:05');

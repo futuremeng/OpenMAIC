@@ -113,9 +113,7 @@ function renderForkedBranches(
   lines.push(`## 存档(${branches.length} 份)`, '');
   for (const branch of branches) {
     const label =
-      branch.kind === 'full'
-        ? '全新重开存档'
-        : `从「${branch.forkMessageId ?? '?'}」分叉`;
+      branch.kind === 'full' ? '全新重开存档' : `从「${branch.forkMessageId ?? '?'}」分叉`;
     lines.push(`### ${branch.createdAt} · ${label}(${branch.messages.length} 条)`, '');
     for (const message of branch.messages) {
       const speaker = messageSpeaker(project, branch.id, message);

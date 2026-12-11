@@ -788,8 +788,7 @@
 }
 
 .dark .ws-hero-mark {
-  filter: drop-shadow(0 6px 18px rgba(74, 150, 121, 0.26))
-    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
+  filter: drop-shadow(0 6px 18px rgba(74, 150, 121, 0.26)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
 }
 
 /* ── Find, under the tabs ────────────────────────────────────────────────

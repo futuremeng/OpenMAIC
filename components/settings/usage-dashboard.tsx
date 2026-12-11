@@ -159,8 +159,14 @@ export function UsageDashboard() {
                 x2: 0,
                 y2: 1,
                 colorStops: [
-                  { offset: 0, color: isDark ? 'rgba(74, 150, 121,0.35)' : 'rgba(17, 96, 74,0.25)' },
-                  { offset: 1, color: isDark ? 'rgba(74, 150, 121,0.02)' : 'rgba(17, 96, 74,0.02)' },
+                  {
+                    offset: 0,
+                    color: isDark ? 'rgba(74, 150, 121,0.35)' : 'rgba(17, 96, 74,0.25)',
+                  },
+                  {
+                    offset: 1,
+                    color: isDark ? 'rgba(74, 150, 121,0.02)' : 'rgba(17, 96, 74,0.02)',
+                  },
                 ],
               },
             },

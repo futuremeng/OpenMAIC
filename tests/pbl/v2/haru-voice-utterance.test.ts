@@ -169,7 +169,7 @@ class FakeAudioContext {
   }
 }
 
-let workletNodes: {
+const workletNodes: {
   port: { onmessage: ((event: { data: Float32Array }) => void) | null; start(): void };
   connect(): void;
   disconnect(): void;
