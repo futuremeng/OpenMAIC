@@ -23,9 +23,11 @@ import { isDocumentWriteRefusedError } from '@openmaic/storage';
 import { ownerWriteErrorResponse } from '@/lib/persistence/owner-merges';
 import type { Queryable } from '@openmaic/storage/document/pg';
 
+import { createLogger } from '@/lib/logger';
 import { isServerPersistenceConfigured } from '@/lib/config/feature-flags';
 import type { AppDocumentOutline } from '@/lib/document-store/persistence-types';
 import { listLibraryStages } from '@/lib/persistence/library';
+import { listStageTags } from '@/lib/persistence/stage-tags';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import { apiError } from '@/lib/server/api-response';
 import { getOwnerScopedDocumentStore } from '@/lib/server/agent-runtime/owner-scoped-documents';
@@ -35,6 +37,8 @@ import { STAGE_NAME_MAX_LENGTH } from '@/lib/server/agent-runtime/stage-limits';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 
 export const runtime = 'nodejs';
+
+const log = createLogger('api/stages');
 
 /** Mint a fresh, collision-free course id in the same `stage-` family as the agent tools. */
 function createStageId(): string {
@@ -51,15 +55,28 @@ export async function GET(req: NextRequest) {
     const store = await getOwnerScopedDocumentStore(principal);
     const ownedStages = () => store.listDocuments();
     const provider = getPersistenceHooks().library;
-    if (!provider) return ownerJson({ stages: await ownedStages() }, 200, responseHeaders);
-    const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
-    const stages = await listLibraryStages({
-      provider,
-      principal,
-      queryable: pool as unknown as Queryable,
-      ownedStageIds: async () => (await ownedStages()).map((stage) => stage.id),
-    });
-    return ownerJson({ stages }, 200, responseHeaders);
+    const stages = provider
+      ? await listLibraryStages({
+          provider,
+          principal,
+          queryable: (await getServerPersistenceProvider(process.env.DATABASE_URL ?? ''))
+            .pool as unknown as Queryable,
+          ownedStageIds: async () => (await ownedStages()).map((stage) => stage.id),
+        })
+      : await ownedStages();
+    // Per-course tags (the home groups courses by their textbook tag) are a
+    // best-effort add-on: a tags read that fails must not fail the listing.
+    let tagsByStageId: Record<string, string[]> | undefined;
+    try {
+      const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
+      tagsByStageId = await listStageTags(
+        pool as unknown as Queryable,
+        stages.map((s) => s.id),
+      );
+    } catch (err) {
+      log.warn('Failed to load course tags for listing:', err);
+    }
+    return ownerJson({ stages, tagsByStageId }, 200, responseHeaders);
   });
 }
 

@@ -123,6 +123,12 @@ export interface StageListItem {
   taskEngineMode?: boolean;
   /** Folder this course belongs to; undefined = unfiled. Device-local only. */
   folderId?: string;
+  /**
+   * The course's tag labels as the library lists them (first tag is the
+   * course's primary label, e.g. its textbook). Absent when the listing
+   * carried none for this course.
+   */
+  tags?: string[];
 }
 
 function stampStage(stageId: string, stage: Stage, now: number): Stage {
@@ -967,18 +973,45 @@ async function performStageDeletion(stageId: string): Promise<void> {
  * owner from the same cookie the workbench uses and returns that owner's stage
  * documents, each with the folder it is filed in.
  */
+/**
+ * Validate the listing's optional `tagsByStageId` map: keep only entries that
+ * are non-empty arrays of non-empty strings, trimmed. Anything else (missing
+ * map, a wrong-shaped value) reads as "no tags anywhere".
+ */
+function readTagsByStageId(value: unknown): Record<string, string[]> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  const result: Record<string, string[]> = {};
+  for (const [stageId, tags] of Object.entries(value as Record<string, unknown>)) {
+    if (!Array.isArray(tags)) continue;
+    const cleaned = tags.flatMap((tag) => {
+      if (typeof tag !== 'string') return [];
+      const trimmed = tag.trim();
+      return trimmed ? [trimmed] : [];
+    });
+    if (cleaned.length > 0) result[stageId] = cleaned;
+  }
+  return result;
+}
+
 export async function listStages(): Promise<StageListItem[]> {
   try {
     const res = await fetch('/api/stages', { credentials: 'include' });
     if (!res.ok) {
       throw new Error(`Failed to list owner stages: HTTP ${res.status}`);
     }
-    const body = (await res.json().catch(() => null)) as { stages?: unknown } | null;
+    const body = (await res.json().catch(() => null)) as {
+      stages?: unknown;
+      tagsByStageId?: unknown;
+    } | null;
     if (!body || !Array.isArray(body.stages)) {
       throw new Error('Malformed /api/stages response: expected { stages: [...] }');
     }
+    // Tags are a best-effort add-on: a missing or malformed map simply leaves
+    // every course without them.
+    const tagsByStageId = readTagsByStageId(body.tagsByStageId);
     return (body.stages as DocumentSummary[])
       .map((item) => {
+        const tags = tagsByStageId[item.id];
         const base: StageListItem = {
           id: item.id,
           name: item.name,
@@ -988,6 +1021,7 @@ export async function listStages(): Promise<StageListItem[]> {
           ...(item.description !== undefined ? { description: item.description } : {}),
           ...(item.interactiveMode !== undefined ? { interactiveMode: item.interactiveMode } : {}),
           ...(item.taskEngineMode !== undefined ? { taskEngineMode: item.taskEngineMode } : {}),
+          ...(tags ? { tags } : {}),
         };
         return item.folderId ? { ...base, folderId: item.folderId } : base;
       })
