@@ -283,6 +283,10 @@ describe('Haru voice client utterance pairing', () => {
   it('keeps one uninterrupted speech as ONE message however many sentences it has', async () => {
     const packetA = Uint8Array.from([10, 20, 30]);
     const packetB = Uint8Array.from([40, 50]);
+    // 定时器从头就是假时钟(与下一条用例同一写法):半真半假时
+    // 断句间隙按真 performance 记时、 advanceTimersByTime 推不动,
+    // 机器一慢 7000-真实耗时 就不到 6000 门槛,本机反复跑 3/6 翻红。
+    vi.useFakeTimers();
     const { socket, utterances } = await startedClient({ chatUrl: 'ws://test' });
 
     // 许洁 speaks straight through: sentence punctuation does NOT split —
@@ -305,7 +309,6 @@ describe('Haru voice client utterance pairing', () => {
     const recovered = demuxed.feed(utterances[0]!.audio);
     expect(recovered).toContainEqual(packetA);
     expect(recovered).toContainEqual(packetB);
-    vi.useRealTimers();
   });
 
   it('a deliberation pause stays in the same message; only a 6 s gap splits', async () => {
