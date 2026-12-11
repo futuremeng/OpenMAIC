@@ -265,6 +265,20 @@ const ROUTES: RouteCase[] = [
     },
   })),
   {
+    path: 'pbl/v2/polish',
+    invoke: async () =>
+      (await import('@/app/api/pbl/v2/polish/route')).POST(
+        request('/api/pbl/v2/polish', { text: '嗯，就是说，这个项目' }),
+      ),
+  },
+  {
+    path: 'pbl/v2/prompter',
+    invoke: async () =>
+      (await import('@/app/api/pbl/v2/prompter/route')).POST(
+        request('/api/pbl/v2/prompter', { mode: 'cue', trigger: '主持人刚说完' }),
+      ),
+  },
+  {
     path: 'pbl/v2/character-distill',
     invoke: async () =>
       (await import('@/app/api/pbl/v2/character-distill/route')).POST(

@@ -150,7 +150,7 @@ describe('reference-fidelity stage access', () => {
     await expect(ownerList.json()).resolves.toMatchObject({
       stages: [expect.objectContaining({ id: stageId })],
     });
-    await expect(visitorList.json()).resolves.toEqual({ stages: [] });
+    await expect(visitorList.json()).resolves.toEqual({ stages: [], tagsByStageId: {} });
   });
 
   it('loadStage reads the stage row alone, behind the same gate as loadDocument', async () => {

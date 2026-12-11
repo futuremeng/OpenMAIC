@@ -107,7 +107,7 @@ describe.each([
     const response = await GET(new NextRequest('http://localhost/api/stages'));
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ stages: [] });
+    await expect(response.json()).resolves.toEqual({ stages: [], tagsByStageId: {} });
     expect(response.headers.get('set-cookie')).toMatch(/anonymous_id=/);
   });
 
@@ -260,6 +260,6 @@ describe.each([
     const emptied = await stages.GET(
       new NextRequest('http://localhost/api/stages', { headers: asPublisher }),
     );
-    await expect(emptied.json()).resolves.toEqual({ stages: [] });
+    await expect(emptied.json()).resolves.toEqual({ stages: [], tagsByStageId: {} });
   });
 });

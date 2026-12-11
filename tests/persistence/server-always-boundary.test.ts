@@ -119,6 +119,12 @@ function inLegacyOrImporter(path: string): boolean {
   return path.startsWith(LEGACY_MODULE) || path.startsWith(IMPORTER_MODULE);
 }
 
+// 豁免:每条例外必须写理由。
+// - voice-utterances: haru 语音发言的音频架——几 KB 的 Ogg 页刻意不入库
+//   (不该跟着 project 走)却又不该跟着刷新走,落浏览器 IndexedDB 重建。
+//   这是瞬态会话媒体的新用例,不是浏览器持久化的回潮。
+const BROWSER_STORE_EXEMPT = new Set(['lib/pbl/v2/haru/voice-utterances.ts']);
+
 export function persistenceSwitchReads(files: readonly SourceFile[]): string[] {
   return files
     .filter(({ source }) => /NEXT_PUBLIC_PERSISTENCE(?:_TOKEN)?\b/.test(source))
@@ -129,7 +135,10 @@ export function browserStoreConstructions(files: readonly SourceFile[]): string[
   const pattern =
     /\bnew\s+Browser(?:Document|Runtime|Asset)Store\b|\bindexedDB\s*\.\s*(?:open|deleteDatabase)\s*\(/;
   return files
-    .filter(({ path, source }) => !inLegacyOrImporter(path) && pattern.test(source))
+    .filter(
+      ({ path, source }) =>
+        !inLegacyOrImporter(path) && !BROWSER_STORE_EXEMPT.has(path) && pattern.test(source),
+    )
     .map(({ path }) => path);
 }
 

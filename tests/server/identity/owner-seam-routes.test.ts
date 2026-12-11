@@ -160,6 +160,7 @@ describe('owner identity seam through the routes', () => {
     });
     await expect((await listStages({ 'x-test-user': 'bob' })).json()).resolves.toEqual({
       stages: [],
+      tagsByStageId: {},
     });
 
     expect((await publish(stageId, { 'x-test-user': 'bob' })).status).toBe(403);
@@ -245,7 +246,7 @@ describe('owner identity seam through the routes', () => {
 
     // The browser's own request does not merge anything by itself.
     const before = await listStages({ cookie });
-    await expect(before.json()).resolves.toEqual({ stages: [] });
+    await expect(before.json()).resolves.toEqual({ stages: [], tagsByStageId: {} });
     expect(before.headers.has('set-cookie')).toBe(false);
 
     const { POST } = await import('@/app/api/identity/claim/route');
@@ -271,7 +272,7 @@ describe('owner identity seam through the routes', () => {
     await ownerStore(pool, `anon:${OWNER_COOKIE}`).saveDocument(courseDocument(stageId));
 
     // Before the browser that owns it shows up, the course is not the single owner's.
-    await expect((await listStages({})).json()).resolves.toEqual({ stages: [] });
+    await expect((await listStages({})).json()).resolves.toEqual({ stages: [], tagsByStageId: {} });
 
     const listed = await listStages({ cookie: `anonymous_id=${OWNER_COOKIE}` });
     expect(listed.status).toBe(200);

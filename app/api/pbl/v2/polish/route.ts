@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 import { callLLM } from '@/lib/ai/llm';
-import { apiError } from '@/lib/server/api-response';
+import { apiError, modelAuthorizationResponse } from '@/lib/server/api-response';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
 
 /**
@@ -46,6 +46,8 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ success: true, text: polished });
   } catch (err) {
+    const authorization = modelAuthorizationResponse(err);
+    if (authorization) return authorization;
     const message = err instanceof Error ? err.message : String(err);
     return apiError('UPSTREAM_ERROR', 502, message);
   }

@@ -161,7 +161,7 @@ describe('BaseLatexElement — fit-scale re-measures after fonts settle', () => 
 
     const content = container.querySelector('.element-content') as HTMLElement;
     const formula = container.querySelector('.slide-renderer-prose') as HTMLElement;
-    expect(content.style.color).toBe('rgb(37, 99, 235)');
+    expect(content.style.color).toBe('rgb(22, 98, 144)');
     expect(formula.innerHTML).toContain('katex-display');
     expect(formula.style.transformOrigin).toBe('right center');
     expect(formula.parentElement?.style.justifyContent).toBe('flex-end');

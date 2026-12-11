@@ -15,9 +15,14 @@ import { describe, expect, it } from 'vitest';
 import { buildImportPptxTool, PPTX_MIME } from '@/lib/server/agent-runtime/import-pptx';
 import { getOwnerScopedDocumentStore } from '@/lib/server/agent-runtime/owner-scoped-documents';
 
-for (const line of readFileSync(join(process.cwd(), '.env.local'), 'utf8').split('\n')) {
-  const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-  if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim();
+// CI and any machine without the 交付包 lack .env.local; a top-level read
+// crashed the file's collection even with the batch gate off.
+const ENV_LOCAL = join(process.cwd(), '.env.local');
+if (existsSync(ENV_LOCAL)) {
+  for (const line of readFileSync(ENV_LOCAL, 'utf8').split('\n')) {
+    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim();
+  }
 }
 
 const OWNER = 'anon:79085857-3fe6-4255-9f41-f17865fe0baa';
