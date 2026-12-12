@@ -600,7 +600,7 @@ window.addEventListener('message', (event) => {
       }
       const element = findTeacherTarget(target);
       if (element) {
-        element.style.outline = '3px solid #a78bfa';
+        element.style.outline = '3px solid #4a9679';
         setTimeout(() => { element.style.outline = ''; }, 3000);
       }
       break;

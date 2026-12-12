@@ -548,7 +548,7 @@ describe('EditableSlideCanvas', () => {
     const cell = container.querySelector('td') as HTMLTableCellElement;
     expect(cell.style.borderWidth).toBe('6px');
     expect(cell.style.borderStyle).toBe('solid');
-    expect(cell.style.borderColor).toBe('rgb(217, 70, 239)');
+    expect(cell.style.borderColor).toBe('rgb(225, 79, 129)');
   });
 
   it('moves, resizes, and rotates a table through generic renderer gestures', () => {
