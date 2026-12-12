@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
     .join('\n');
 
   try {
-    const resolved = await resolveModelFromRequest(request, body, 'pbl-v2-runtime');
+    const resolved = await resolveModelFromRequest(request, 'pbl-v2-runtime');
     const result = await callLLM(
       {
         model: resolved.model,

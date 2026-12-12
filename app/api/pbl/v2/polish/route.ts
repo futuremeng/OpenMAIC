@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
     return apiError('INVALID_REQUEST', 400, 'polish requires a non-empty text');
   }
   try {
-    const resolved = await resolveModelFromRequest(request, body, 'pbl-v2-runtime');
+    const resolved = await resolveModelFromRequest(request, 'pbl-v2-runtime');
     const result = await callLLM(
       {
         model: resolved.model,

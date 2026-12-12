@@ -6,6 +6,12 @@ export interface AgentUserMessageWithElementRefs extends AgentSessionUserMessage
   elementRefs?: unknown[];
   /** Server-created PBL stage entry, never learner feedback. */
   pblOpening?: boolean;
+  pblResumingOpening?: boolean;
+  pblReconnectedOpening?: boolean;
+  /** Explicit retry of this input's visible reply, frozen just before its control event. */
+  pblContinuation?: { through: number; replyId: string; previousStatus: 'failed' | 'cancelled' };
+  /** Server-created implementation repair for this formal test receipt. */
+  pblRepairEvaluationId?: string;
   /** PBL interface locale, not message text or evidence of learner understanding. */
   pblUiLocale?: string;
 }
@@ -50,6 +56,8 @@ export async function readAgentMessageLog(
   }
   const messages: AgentUserMessageWithElementRefs[] = [];
   const detachedSkills: DetachedSessionSkill[] = [];
+  // A stopped opening remains retryable until the learner chooses a different input.
+  let pausedOpeningSeq: number | undefined;
   let priorRunSeen = false;
   let openingMessageSeq: number | undefined;
   // The last run-boundary event, with its reason. A resume reads this to tell
@@ -82,6 +90,22 @@ export async function readAgentMessageLog(
         event.data && typeof event.data === 'object' && !Array.isArray(event.data)
           ? (event.data as Record<string, unknown>)
           : {};
+      if (sessionId.startsWith('pbl-role-') && event.type === 'pbl_turn_retried') {
+        const input = messages.at(-1);
+        if (input) {
+          delete input.pblContinuation;
+          if (
+            data.pblContinueInputId === input.seq &&
+            typeof data.pblContinueReplyId === 'string' &&
+            (data.previousStatus === 'failed' || data.previousStatus === 'cancelled')
+          )
+            input.pblContinuation = {
+              through: event.id - 1,
+              replyId: data.pblContinueReplyId,
+              previousStatus: data.previousStatus,
+            };
+        }
+      }
       if (
         event.type === HOST_AGENT_LIFECYCLE.skillDetached &&
         typeof data.skillName === 'string' &&
@@ -94,7 +118,28 @@ export async function readAgentMessageLog(
           throughMessageSeq: data.throughMessageSeq,
         });
       }
+      if (
+        sessionId.startsWith('pbl-role-') &&
+        event.type === 'pbl_opening_paused' &&
+        typeof data.inputSeq === 'number'
+      )
+        pausedOpeningSeq = data.inputSeq;
+      if (sessionId.startsWith('pbl-role-') && event.type === 'pbl_opening_resumed') {
+        const opening = messages.at(-1);
+        if (opening?.pblOpening) {
+          opening.pblResumingOpening = true;
+          if (data.reconnected === true) opening.pblReconnectedOpening = true;
+        }
+        pausedOpeningSeq = undefined;
+      }
       if (event.type !== HOST_AGENT_LIFECYCLE.userMessage) continue;
+      const previous = messages.at(-1);
+      if (previous?.pblOpening && previous.seq === pausedOpeningSeq) {
+        // The queued opening may never have reached a worker. Keep its durable event/history,
+        // but do not deliver it ahead of the question that supplanted it.
+        messages.pop();
+        if (openingMessageSeq === previous.seq) openingMessageSeq = event.id;
+      }
       // A text-only opener can live solely in session metadata. In that case
       // the first durable user message, posted after a run, is a fresh follow-up.
       if (!priorRunSeen && messages.length === 0) openingMessageSeq = event.id;
@@ -104,6 +149,9 @@ export async function readAgentMessageLog(
         text: String(data.text ?? ''),
         ...(sessionId.startsWith('pbl-role-') && data.pblOpening === true
           ? { pblOpening: true }
+          : {}),
+        ...(sessionId.startsWith('pbl-role-') && typeof data.pblRepairEvaluationId === 'string'
+          ? { pblRepairEvaluationId: data.pblRepairEvaluationId }
           : {}),
         ...(sessionId.startsWith('pbl-role-') && typeof data.pblUiLocale === 'string'
           ? { pblUiLocale: data.pblUiLocale }
