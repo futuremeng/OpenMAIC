@@ -48,6 +48,7 @@
 
 ## 🗞️ News
 
+- **2026-12-18** — [v1.7.0](https://github.com/THU-MAIC/OpenMAIC/releases/tag/v1.7.0): **A redesigned four-stage PBL classroom & runnable programming projects you can generate yourself** — each project milestone now runs in four learner-paced stages (discuss and decide, review the plan, write and test the code, recap with a quiz) with a mentor, a planner and a coder, whiteboard explanations, code highlighting, an avatar-sized assistant and replies you can pause, resume or interrupt; in the Workbench the agent builds runnable programming projects, checks them in an offline sandbox and publishes them once they pass. Also adds local PPTX extraction, ElevenLabs voice cloning, MiniMax-M4 and Xiaomi MiMo Token Plan presets, and per-model image and video checks (read **Breaking Changes** before upgrading).
 - **2026-12-04** — [v1.6.1](https://github.com/THU-MAIC/OpenMAIC/releases/tag/v1.6.1): **Workbench attachments, context-limit recovery, per-model video validation & stability fixes** — adds a workbench attachment strip with thumbnails and any-file paste/drop, "Start a new chat" recovery when a conversation hits the context limit, and GLM-5.4 / MiniMax Flash effort controls; removes retired image models and validates Seedance and Kling video options per model (read **Behavior Changes** before upgrading), alongside classroom failure toasts, Pi director loop protection, graceful agent-runtime shutdown, multi-replica PBL sandbox maintenance, and malformed-table rendering fixes.
 - **2026-12-02** — [v1.6.0](https://github.com/THU-MAIC/OpenMAIC/releases/tag/v1.6.0): **PBL tutor companion & explanation boards, durable video export queue, and package-only slide rendering** — adds a guided PBL tutor companion with project explanation boards, opt-in PostgreSQL video export queuing (`RENDER_DURABLE_QUEUE`), Token Plan quota visibility, workbench voice dictation, and MiniMax voice management; removes the legacy in-app slide renderers and retires legacy provider environment variables and headers (read **Breaking Changes** before upgrading).
 - **2026-11-24** — [v1.5.0](https://github.com/THU-MAIC/OpenMAIC/releases/tag/v1.5.0): **A brand-new home, redesigned end to end** — the home page becomes the workbench, with the course beside the conversation and one full-screen classroom for learning and editing; now also on phones. Off by default (`NEXT_PUBLIC_WORKBENCH_ENABLED`); one-way upgrade where the agent runtime runs.
@@ -360,7 +361,7 @@ OpenMAIC keeps courses on the server. Course documents, folders, chat history, l
 | Single user (Compose default) | `OWNER_SINGLE_USER=true` | One library for everyone who can reach the server; guard it with `ACCESS_CODE` or loopback |
 | Shared team | `PERSISTENCE_SHARED_OWNER_ID=<id>` together with `ACCESS_CODE` | One library for the team behind the access code |
 | Anonymous (default without either) | nothing | One library per browser cookie; a second browser sees an empty one |
-| Your own accounts | owner auth methods registered in `instrumentation.ts` | One library per signed-in account |
+| Your own accounts | owner auth methods registered in `lib/server/instrumentation-node.ts` | One library per signed-in account |
 
 Set the mode before the first start of 1.2.0: classrooms that 1.1.x saved as files are imported for the owner configured then. See [Upgrading from 1.1.x](packages/docs/content/docs/deployment.mdx#upgrading-from-11x) for every kind of deployment.
 
@@ -380,7 +381,7 @@ Protect a deployment with a site-level password in `.env.local`:
 ACCESS_CODE=your-secret-code
 ```
 
-Use a long random value, at least 16 characters from a random generator: it is the only secret guarding the deployment. Visitors then see a password prompt, and every API route is gated too. When it is unset (the default in `.env.example`), `middleware.ts` checks no credential and every route, the API included, is reachable: an unconfigured deployment is not gated, and there is no second enforcement point. The code is remembered for 7 days in a signed HTTP-only cookie; attempts are rate limited only behind a trusted proxy with `TRUST_PROXY_HEADERS=true`. See [Configuration → ACCESS_CODE](packages/docs/content/docs/configuration.mdx#access_code--site-wide-password).
+Use a long random value, at least 16 characters from a random generator: it is the only secret guarding the deployment. Visitors then see a password prompt, and every API route is gated too. When it is unset (the default in `.env.example`), `proxy.ts` checks no credential and every route, the API included, is reachable: an unconfigured deployment is not gated, and there is no second enforcement point. The code is remembered for 7 days in a signed HTTP-only cookie; attempts are rate limited only behind a trusted proxy with `TRUST_PROXY_HEADERS=true`. See [Configuration → ACCESS_CODE](packages/docs/content/docs/configuration.mdx#access_code--site-wide-password).
 
 ### Optional: Agent workbench and runtime
 
@@ -580,7 +581,7 @@ blobs:
 | **Import and inspect** | Import `.pptx` slides with their layout preserved; render scene previews for visual inspection when available |
 | **Configure the classroom** | List available voices, set the agent roster, and clone/register a voice when a pluggable registration adapter is configured |
 
-Twenty-four built-in skills cover curriculum planning, deep research, interactive,
+Built-in skills (see [skills/README.md](skills/README.md)) cover curriculum planning, deep research, interactive,
 lecture, workshop, vocational, and other teaching styles, slide/stage craft,
 PPTX import, editing, and style reuse. User-authored skills are stored per owner
 and can be created, read, and patched through the same runtime.
@@ -1009,10 +1010,13 @@ OpenMAIC/
 │
 ├── render-service/             # MP4 video export render service (Chromium + FFmpeg, standalone container)
 │
-├── skills/                     # OpenClaw / ClawHub skills
-│   └── openmaic/               #   Guided OpenMAIC setup & generation SOP
-│       ├── SKILL.md            #   Thin router with confirmation rules
-│       └── references/         #   On-demand SOP sections (generation, deployment, extending, …)
+├── skills/                     # Built-in runtime skills & external agent skill (see skills/README.md)
+│   ├── agent-runtime/          #   Built-in Agent Workbench skills (planning, teaching styles, editing, DSL)
+│   ├── classroom/              #   Classroom Q&A explanation skill
+│   ├── pbl/                    #   PBL v3 teaching harness step skills
+│   └── openmaic/               #   External OpenClaw / ClawHub / IDE guided SOP skill
+│       ├── SKILL.md            #     Thin router with confirmation rules
+│       └── references/         #     On-demand SOP sections (generation, deployment, extending, …)
 │
 ├── configs/                    # Shared constants (shapes, fonts, hotkeys, themes …)
 └── public/                     # Static assets (logos, avatars)
