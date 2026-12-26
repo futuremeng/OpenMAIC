@@ -1,4 +1,5 @@
 import 'server-only';
+import { underLockOf } from '@/lib/persistence/database-connection';
 import { assertSandboxSettingsRevision } from './settings';
 import type { Pool, PoolClient } from 'pg';
 import type { Queryable } from '@openmaic/storage/document/pg';
@@ -36,6 +37,15 @@ export interface SandboxRow extends Record<string, unknown> {
 }
 
 export type PauseApplication = (workspaceId: string) => Promise<void>;
+
+export interface WorkspaceStopTargets {
+  commands: string[];
+  terminals: string[];
+}
+
+export type WorkspaceStopTransaction = (
+  claim: (db: Queryable) => Promise<WorkspaceStopTargets>,
+) => Promise<WorkspaceStopTargets>;
 
 export interface TerminalRow extends Record<string, unknown> {
   id: string;
@@ -146,8 +156,9 @@ export class SandboxStore {
     fingerprint: string,
     epoch?: number,
     purpose?: 'application',
+    transaction = this.persistence.withTransaction,
   ): Promise<boolean> {
-    return this.persistence.withTransaction(async (tx) => {
+    return transaction(async (tx) => {
       await fenceOwnerWrite(tx, row.owner_id);
       await this.assertWorkspaceEpoch(tx, row, epoch);
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
@@ -190,8 +201,8 @@ export class SandboxStore {
     return found.rows[0].result_json;
   }
 
-  async listCommands(row: SandboxRow) {
-    const result = await this.persistence.pool.query<{
+  async listCommands(row: SandboxRow, db: Queryable = this.persistence.pool) {
+    const result = await db.query<{
       id: string;
       state: string;
       exitCode: number | null;
@@ -207,8 +218,8 @@ export class SandboxStore {
     return result.rows;
   }
 
-  async listTerminals(row: SandboxRow) {
-    const result = await this.persistence.pool.query<Pick<TerminalRow, 'id' | 'state'>>(
+  async listTerminals(row: SandboxRow, db: Queryable = this.persistence.pool) {
+    const result = await db.query<Pick<TerminalRow, 'id' | 'state'>>(
       `SELECT id,state FROM sandbox_terminals WHERE environment_id=$1
        ORDER BY (state<>'closed') DESC,id LIMIT 100`,
       [row.id],
@@ -241,8 +252,13 @@ export class SandboxStore {
     });
   }
 
-  async reserveTerminal(row: SandboxRow, id: string, epoch?: number) {
-    return this.persistence.withTransaction(async (tx) => {
+  async reserveTerminal(
+    row: SandboxRow,
+    id: string,
+    epoch?: number,
+    transaction = this.persistence.withTransaction,
+  ) {
+    return transaction(async (tx) => {
       await fenceOwnerWrite(tx, row.owner_id);
       await this.assertWorkspaceEpoch(tx, row, epoch);
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
@@ -429,12 +445,14 @@ export class SandboxStore {
       // Use this checked-out connection so a failed worker cannot strand the pause
       // or take a second slot out of the bounded provider-I/O connection budget.
       const held = client;
-      return await action(async (workspaceId) => {
-        if (pausedStudy || !isLearningWorkspace(workspaceId)) return;
-        pausedStudy = workspaceId.slice(4);
-        await held.query('SELECT pg_advisory_lock(hashtextextended($1,0))', [stopKey]);
-        await notifyDurableAgentEvent(held, { kind: 'session', sessionId: pausedStudy });
-      });
+      return await underLockOf(held, () =>
+        action(async (workspaceId) => {
+          if (pausedStudy || !isLearningWorkspace(workspaceId)) return;
+          pausedStudy = workspaceId.slice(4);
+          await held.query('SELECT pg_advisory_lock(hashtextextended($1,0))', [stopKey]);
+          await notifyDurableAgentEvent(held, { kind: 'session', sessionId: pausedStudy });
+        }),
+      );
     } finally {
       if (locked && client)
         try {
@@ -564,13 +582,35 @@ export class SandboxStore {
     });
   }
 
-  async revokePreviews(row: SandboxRow) {
-    await this.persistence.withTransaction(async (tx) => {
+  async revokePreviews(
+    row: SandboxRow,
+    stop?: { epoch: number; terminalLocked: boolean },
+    transaction: WorkspaceStopTransaction = this.persistence.withTransaction,
+  ) {
+    return transaction(async (tx) => {
       await fenceOwnerWrite(tx, row.owner_id);
+      await this.assertWorkspaceEpoch(tx, row, stop?.epoch);
       await tx.query(
         'UPDATE sandbox_environments SET preview_epoch=preview_epoch+1 WHERE owner_id=$1 AND id=$2',
         [row.owner_id, row.id],
       );
+      // Take the targets before admission to the next epoch can resume. Provider
+      // cancellation runs outside this transaction and never re-lists targets.
+      if (stop) {
+        const terminals = await this.listTerminals(row, tx);
+        // A terminal may have appeared between discovery and the epoch lock.
+        // Refuse before committing the stop receipt or revoking previews.
+        if (!stop.terminalLocked && terminals.some((t) => t.state !== 'closed'))
+          throw sandboxConflict('The workspace gained a terminal. Retry Stop.', 'ENVIRONMENT_BUSY');
+        const commands = await this.listCommands(row, tx);
+        return {
+          commands: commands
+            .filter((c) => ['starting', 'running', 'unknown'].includes(c.state))
+            .map((c) => c.id),
+          terminals: terminals.filter((t) => t.state !== 'closed').map((t) => t.id),
+        };
+      }
+      return { commands: [], terminals: [] };
     });
   }
 

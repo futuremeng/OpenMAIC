@@ -145,6 +145,18 @@ describe('read tools on a course being generated', () => {
     expect(textOf(grep).startsWith(NOTICE)).toBe(true);
   });
 
+  it('start list_course_issues with the notice too', async () => {
+    const tools = withCourseGenerationNotice(dslTools(storeOf()), lookup);
+    const listed = await run(tools, 'list_course_issues', { stageId: GENERATING });
+    expect(textOf(listed).startsWith(`${NOTICE}\n\n`)).toBe(true);
+    expect(listed.details?.generation).toEqual({
+      generating: true,
+      generationState: 'generating',
+      scenesCompleted: 2,
+      scenesTotal: 8,
+    });
+  });
+
   it('leave a finished course, an error result and every other tool alone', async () => {
     const base = dslTools(storeOf());
     const tools = withCourseGenerationNotice(base, lookup);
@@ -210,9 +222,9 @@ describe('list tools mark a course being generated', () => {
       expect.not.objectContaining({ generating: true }),
     ]);
     expect(textOf(listed)).toContain(
-      `"Labour Day lesson" (${GENERATING}, 1 page(s), still being generated: 2/8 pages, read-only until generation completes)`,
+      `"Labour Day lesson" (${GENERATING}, /classroom/${GENERATING}, 1 page(s), still being generated: 2/8 pages, read-only until generation completes)`,
     );
-    expect(textOf(listed)).toContain(`"Essay writing" (${READY}, 1 page(s))`);
+    expect(textOf(listed)).toContain(`"Essay writing" (${READY}, /classroom/${READY}, 1 page(s))`);
   });
 
   it('search_classrooms', async () => {
@@ -257,7 +269,7 @@ describe('a classroom the user names while it is being generated', () => {
     expect(text).not.toContain('"Essay writing": This course');
     // Without a run, the ref block is exactly what it was.
     expect(composeCourseRefsText('', refs.slice(1))).toBe(
-      `\n\n[The user named this classroom: "Essay writing" (${READY}). Work on the named classroom for this message.]`,
+      `\n\n[The user named this classroom: "Essay writing" (${READY}, /classroom/${READY}). Work on the named classroom for this message.]`,
     );
   });
 });

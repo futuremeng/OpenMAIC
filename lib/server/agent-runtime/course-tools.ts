@@ -31,12 +31,16 @@ import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
 import type { DocumentFolderStore, DocumentStore, MaicDocument } from '@openmaic/storage';
 import type { Stage } from '@openmaic/dsl';
 import type { Queryable } from '@openmaic/storage/document/pg';
-import type { CreateOnlyDocumentStore } from '@/lib/persistence/owner-bound-document-store';
+import type {
+  CourseChangeStore,
+  CreateOnlyDocumentStore,
+  StageRowStore,
+} from '@/lib/persistence/owner-bound-document-store';
 
 import type { Scene } from '@/lib/types/stage';
 import { STAGE_WRITER_TOOL_NAMES } from '@/lib/agent-runtime/stage-writer-tools';
 import { buildDslCourseTools, DSL_COURSE_TOOL_NAMES } from './dsl-tools';
-import { CURRICULUM_ALLOWLIST } from './curriculum-tools';
+import { CURRICULUM_ALLOWLIST, refusedStage } from './curriculum-tools';
 import {
   buildGenerationTools,
   GENERATION_TOOL_NAMES,
@@ -71,7 +75,9 @@ import type { InteractiveRuntimeClient } from './interactive-runtime';
 export type CourseDocument = MaicDocument<Scene, Stage>;
 export type CourseStore = DocumentStore<Scene, Stage> &
   DocumentFolderStore &
-  Partial<Pick<CreateOnlyDocumentStore<Scene, Stage>, 'mutateScene'>>;
+  Pick<StageRowStore<Stage>, 'renameStage'> &
+  Partial<Pick<CreateOnlyDocumentStore<Scene, Stage>, 'mutateScene'>> &
+  Partial<CourseChangeStore<Scene, Stage>>;
 
 /** Progress metadata emitted on the durable `checkpoint` channel after a write. */
 export interface CheckpointInfo {
@@ -180,11 +186,9 @@ export function markDocumentWritersSequential(
  * Wrap every tool that names a stage in the fail-closed owner probe.
  *
  * This is the single legality boundary of the open-domain stage toolsets: each
- * tool resolves its target stage ONCE, before any store IO. A probe that is
- * not `owned` (foreign, missing, or tombstoned) refuses with the same
- * not-yours message the curriculum toolset uses, and the tool text never
- * echoes which state it was. Tools without a `stageId` parameter pass through
- * untouched. The runner applies it to the course/DSL toolset and to the roster
+ * tool resolves its target stage ONCE, before any store IO. Tools without a
+ * `stageId` parameter pass through untouched.
+ * The runner applies it to the course/DSL toolset and to the roster
  * toolset — the reference wraps every stageId-bearing tool of its merged
  * course toolset the same way.
  */
@@ -203,18 +207,7 @@ export function withOwnerStageAuthorization(
         if (stageId) {
           const access = await deps.stageAccess(stageId);
           if (signal?.aborted) throw new Error('aborted');
-          if (access.kind !== 'owned') {
-            return {
-              content: [
-                {
-                  type: 'text' as const,
-                  text: 'The stage was not found, or does not belong to this session user. Use list_folder_stages to see the stages you can work on.',
-                },
-              ],
-              details: { refused: true, stageId },
-              isError: true,
-            };
-          }
+          if (access.kind !== 'owned') return refusedStage(access.kind, stageId);
         }
         return original(callId, rawParams, signal, onUpdate);
       },
@@ -315,6 +308,7 @@ const STAGE_TOOLS_GUIDE = [
   'Always read_stage detail:"source" for the target, patch_stage with the smallest /content/... or /actions/... JSON Pointer, then read_stage again to verify.',
   'For one targeted change inside a large HTML or long text field, use patch_stage op "str_replace" (path, oldText, newText; set replaceAll only when the anchor repeats) instead of rewriting the whole field with set.',
   'Use grep_stage for literal stage-wide text/source search.',
+  'Use list_course_issues to find what is wrong in a course (narration without audio, media never generated, cues pointing at nothing, empty pages) before fixing it, and again afterwards to confirm each fixed issue is gone.',
   'Start with detail:"tree" to see structure; read source only for the subtree you will edit; for long content, prefer grep_stage over paging with offset.',
   'A conversation in this workspace exists to make a classroom, so the opening request of a new conversation is a request for a course by default: build one, even when the message names only a topic, unless it is clearly something else, such as a question about a course the conversation already refers to, a question about settings or how the product works, small talk, or a change to an existing course. When you genuinely cannot tell whether the user wants a course, ask once with ask_user whether to build one instead of only answering in chat.',
   'When the user asks for a new course and has not chosen a skill, read the `stage-design` skill before planning; topic skills build on it.',
@@ -351,7 +345,7 @@ export const COURSE_SYSTEM_PROMPT = [
   'Follow later user messages as updates to the same conversation.',
   'Be honest about uncertainty and unavailable capabilities.',
   "Reply in the user's language unless the user requests another language.",
-  'The user creates learning content for themselves or others and is not an engineer: describe results in terms of that content, never expose tool names, field names, ids, or file and JSON paths, and link a classroom as a markdown link.',
+  'The user creates learning content for themselves or others and is not an engineer: describe results in terms of that content, never expose tool names, field names, ids, or file and JSON paths, and link a classroom as a markdown link whose address is the one a tool gave for it, copied exactly; that address may have no domain: keep it as it is and never add one; never write a classroom address yourself.',
   'Claim only what tool results show, and say plainly what you did not verify.',
   'Carry a request through to the end; stop early only when a decision genuinely needs the user.',
   "Keep the final report brief: what was done, what is left if anything, and what needs the user's decision.",

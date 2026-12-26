@@ -2,7 +2,7 @@
 
 /**
  * Workbench session store — the browser's fold over a PR1 agent-runtime job's
- * durable event log (`/api/agent/sessions/:id/events`).
+ * durable event log (`/api/v1/sessions/:id/events`).
  *
  * Ported from the spike's `lib/workbench/session-store.ts` and adapted to the
  * PR1 control plane: the event shapes are the runner's (`PersistedEvent` in
@@ -22,13 +22,13 @@
  *    `lastEventId` instead of replaying the whole run.
  */
 import { create } from 'zustand';
-import i18n from 'i18next';
-import { supportedLocaleOf } from '@/lib/i18n/types';
 import {
   contextBudgetCopyKey,
   contextBudgetHintKey,
   contextBudgetReason,
 } from '@/lib/agent/runtime/context-budget-error';
+import { getClientTranslation } from '@/lib/i18n';
+import { errorText } from '@/lib/i18n/error-text';
 import { SESSION_INTERRUPT_REASONS, SESSION_RESUME_REASONS } from '@/lib/agent-runtime/lifecycle';
 import { pageInsertCallsIn, PAGE_GENERATION_TOOLS } from './page-insert';
 import { isSkillLoadTool, skillLoadId } from './skill-load';
@@ -39,7 +39,7 @@ import {
 } from '@/lib/i18n/workbench';
 import { parseElementRefs, type ElementRef } from './element-refs';
 import { parseCourseRefs, type CourseRef } from './course-refs';
-import type { QuestionAnswer } from './question-answer';
+import { questionSeqOf } from './question-answer';
 import { appendCourseSighting, courseSightingsOf } from './run-courses';
 import {
   isWorkbenchMaterialMime,
@@ -47,6 +47,9 @@ import {
   resolveWorkbenchMaterialMime,
 } from './material-upload-policy';
 import { fetchMaterialPolicy, type MaterialPolicy } from '@/lib/generation-run-client/api';
+import { uploadMaterialFile } from '@/lib/workbench/material-upload';
+import { UploadRefusedError } from '@/lib/workbench/upload-refused';
+import { RuntimeApiError, type MaterialSnapshot } from '@/runtime/contract/generated/sdk';
 
 export type ChatNodeKind =
   | 'user'
@@ -120,11 +123,17 @@ export interface QuestionOption {
   id: string;
   label: string;
   /**
-   * The agent's recommended choice, at most one per question. The answer form
-   * may auto-confirm it (`question-auto-confirm-state.ts`); absent on every
+   * The agent's recommended choice, at most one per question. Absent on every
    * envelope written before the field existed.
    */
   recommended?: true;
+  /**
+   * On the recommended option only: the agent can carry it out with nothing
+   * further from the user, so the answer form may auto-confirm it
+   * (`question-auto-confirm-state.ts`). Absent when the user has to act first,
+   * and on every envelope written before the field existed.
+   */
+  autoConfirm?: true;
 }
 
 export interface ChatNode {
@@ -152,6 +161,11 @@ export interface ChatNode {
    * the bubble's receipt is read back from the log, never reconstructed.
    */
   courseRefs?: CourseRef[];
+  /**
+   * Finished assistant nodes only: the event that ended the message. Unlike
+   * `key`, the same whether the message was watched live or read back.
+   */
+  messageId?: string;
   /** Assistant / thinking nodes only: still receiving deltas. */
   streaming?: boolean;
   /** System markers only. */
@@ -172,6 +186,10 @@ export interface ChatNode {
    * recognise as the same fact.
    */
   detail?: string;
+  /** System notices only: the code of the failure, which its sentence is chosen by. */
+  errorCode?: string;
+  /** The notice of a message that did not go, which is never in the log: sends it again. */
+  onRetry?: () => void;
   /**
    * System notices only: what the user can DO about it, one short clause on
    * its own line. Separate from `text` so the summary stays a statement of
@@ -256,6 +274,12 @@ export interface ChatNode {
    * see `answerOpenQuestions`.
    */
   questionAnswered?: boolean;
+  /**
+   * Question cards only: the form's countdown sent the recommended option, not
+   * the user. From the answer's own record (`user_message.data.questionAnswer`),
+   * so every browser says the same.
+   */
+  questionAutoConfirmed?: true;
   /**
    * User, assistant and question nodes: the timestamp of the event that drew them. The
    * request preview places the conversation's own moments (the request, the
@@ -374,15 +398,6 @@ export interface WorkbenchFold {
    * diff would be state that can go stale in a way the list cannot.
    */
   libraryRevision: number;
-  /**
-   * The same counter for the owner's MATERIAL library: bumped by a
-   * `library_changed` whose `library` is `materials` (a folder created or
-   * renamed, materials moved or renamed, an extraction started or settled).
-   * What lists materials -- the composer's picker and `@` -- refetches on an
-   * increase. Course writes never bump it, and material writes never bump
-   * `libraryRevision`, so neither list refetches for the other's changes.
-   */
-  materialLibraryRevision: number;
   /**
    * Stage ids seen in `stage_link` events (legacy `course_link` accepted on
    * replay), in first-seen order. The workspace records how many came from the
@@ -560,7 +575,6 @@ export interface WorkbenchState extends WorkbenchSessionState {
   setReplaying: (replaying: boolean) => void;
   /** Atomically closes replay and records its stage-link navigation baseline. */
   finishReplay: () => void;
-  setError: (error: string | null) => void;
   setSessionPrompt: (prompt: string | null) => void;
   /**
    * The rename's optimistic write, and its rollback: the caller sets the new
@@ -655,7 +669,6 @@ export function createInitialSessionState(): WorkbenchSessionState {
     pages: {},
     chat: [],
     libraryRevision: 0,
-    materialLibraryRevision: 0,
     stageLinkStageIds: [],
     touchedStageIds: [],
     runCourseStageIds: [],
@@ -887,13 +900,27 @@ function settleStreamingThinking(chat: ChatNode[], ts: number): ChatNode[] {
  * replay agree with the live session: a historical card is already answered
  * when it is first painted, so it never flashes as clickable.
  */
-function answerOpenQuestions(chat: ChatNode[], answerText: unknown): ChatNode[] {
+function answerOpenQuestions(
+  chat: ChatNode[],
+  answerText: unknown,
+  questionAnswer?: unknown,
+): ChatNode[] {
   // A textless user event is an implicit material attachment. It stays queued
   // behind ask_user and must not make the durable question look answered.
   if (!String(answerText ?? '').trim()) return chat;
   if (!chat.some((n) => n.kind === 'question' && !n.questionAnswered)) return chat;
+  const answer = questionAnswer as { questionSeq?: unknown; source?: unknown } | null | undefined;
+  const autoConfirmed = answer?.source === 'auto_confirm' ? answer.questionSeq : undefined;
   return chat.map((n) =>
-    n.kind === 'question' && !n.questionAnswered ? { ...n, questionAnswered: true } : n,
+    n.kind === 'question' && !n.questionAnswered
+      ? {
+          ...n,
+          questionAnswered: true,
+          ...(autoConfirmed !== undefined && questionSeqOf(n.key) === autoConfirmed
+            ? { questionAutoConfirmed: true as const }
+            : {}),
+        }
+      : n,
   );
 }
 
@@ -902,11 +929,17 @@ function questionOptionsOf(value: unknown): QuestionOption[] {
   if (!Array.isArray(value)) return [];
   return (value as unknown[])
     .map((raw): QuestionOption => {
-      const option = raw as { id?: unknown; label?: unknown; recommended?: unknown } | null;
+      const option = raw as {
+        id?: unknown;
+        label?: unknown;
+        recommended?: unknown;
+        autoConfirm?: unknown;
+      } | null;
       return {
         id: String(option?.id ?? '').trim(),
         label: String(option?.label ?? '').trim(),
         ...(option?.recommended === true ? { recommended: true as const } : {}),
+        ...(option?.autoConfirm === true ? { autoConfirm: true as const } : {}),
       };
     })
     .filter((option) => option.id && option.label);
@@ -1284,7 +1317,7 @@ export function foldEvent(state: WorkbenchFold, event: WorkbenchEvent): Workbenc
       // session-level list of what the conversation is "about".
       const courseRefs = parseCourseRefs(data.courseRefs);
       next.chat = [
-        ...answerOpenQuestions(state.chat, messageText),
+        ...answerOpenQuestions(state.chat, messageText, data.questionAnswer),
         {
           key,
           kind: 'user',
@@ -1647,10 +1680,12 @@ export function foldEvent(state: WorkbenchFold, event: WorkbenchEvent): Workbenc
       const streamIdx = assistantIndex(chat, next.assistantKey ?? state.assistantKey);
       if (streamIdx >= 0) {
         chat = text
-          ? chat.map((n, i) => (i === streamIdx ? { ...n, text, streaming: false } : n))
+          ? chat.map((n, i) =>
+              i === streamIdx ? { ...n, text, streaming: false, messageId: key } : n,
+            )
           : chat.filter((_, i) => i !== streamIdx);
       } else if (text && canCreate) {
-        chat = [...chat, { key, kind: 'assistant', text, at: event.ts }];
+        chat = [...chat, { key, messageId: key, kind: 'assistant', text, at: event.ts }];
       }
       next.chat = withStreamingPageInserts(chat, data.message, event.ts, true);
       next.thinkingKey = null;
@@ -1839,12 +1874,9 @@ export function foldEvent(state: WorkbenchFold, event: WorkbenchEvent): Workbenc
       break;
     }
     case 'library_changed': {
-      // A material-library write is not a course-library write: it bumps its
-      // own counter and stops here (it names no stage to sight).
-      if (data.library === 'materials') {
-        next.materialLibraryRevision = state.materialLibraryRevision + 1;
-        break;
-      }
+      // A material-library write is not a course-library write (it names no
+      // stage to sight): what lists materials follows the notifications.
+      if (data.library === 'materials') break;
       // A stage or folder write landed. The workspace's tree cannot know from
       // here WHAT it should look like — only that what it is showing predates a
       // write — so the fold counts the write and the shell refetches the
@@ -1939,6 +1971,10 @@ export function foldEvent(state: WorkbenchFold, event: WorkbenchEvent): Workbenc
                 }
               : {}),
             ...(cause ? { detail: cause } : {}),
+            // The reason of a context-budget failure is said by its own copy.
+            ...(!budgetCopyKey && typeof data.errorCode === 'string'
+              ? { errorCode: data.errorCode }
+              : {}),
           },
         ];
         break;
@@ -2145,7 +2181,6 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
       replaying: false,
       replayedStageLinkCount: state.stageLinkStageIds.length,
     })),
-  setError: (error) => set({ error }),
   setSessionPrompt: (sessionPrompt) => set({ sessionPrompt }),
   setSessionTitle: (sessionTitle) =>
     set((state) => ({
@@ -2176,226 +2211,38 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   },
 }));
 
-// ── Control-plane client ─────────────────────────────────────────────────────
-
-/** The session meta the PR1 control plane returns on create. */
-export interface WorkbenchSessionMeta {
-  id: string;
-  stageId: string;
-  status: SessionStatus;
-  prompt: string;
-  /** False when the server dropped the `@`-named classrooms it was sent. */
-  courseRefsAccepted?: boolean;
-}
-
-/** A control-plane failure that keeps the HTTP status / error code. */
-export class WorkbenchApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly errorCode?: string,
-    readonly terminalStatus?: SessionStatus,
-  ) {
-    super(message);
-    this.name = 'WorkbenchApiError';
+/** Show how a conversation ended when its log has not said so, if it is still the attached one. */
+export function settleSessionStatus(sessionId: string, status: SessionStatus): void {
+  if (useWorkbenchStore.getState().sessionId === sessionId) {
+    useWorkbenchStore.setState({ status });
   }
-}
-
-export async function createWorkbenchSession(input: {
-  prompt: string;
-  skill?: string;
-  materials?: WorkbenchMaterial[];
-  /**
-   * Classrooms `@`-named on this first message. Only the launch composers use
-   * this: every later mention rides its own `POST /messages`. Omitted from the
-   * body entirely when empty, so a request without one is byte-identical to
-   * what it always was.
-   */
-  courseRefs?: readonly CourseRef[];
-  stageId?: string;
-  existingCourse?: boolean;
-}): Promise<WorkbenchSessionMeta> {
-  const res = await fetch('/api/agent/sessions', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      prompt: input.prompt,
-      ...(input.skill ? { skill: input.skill } : {}),
-      ...(input.courseRefs?.length ? { courseRefs: input.courseRefs } : {}),
-      ...(input.stageId ? { stageId: input.stageId } : {}),
-      ...(input.existingCourse ? { existingCourse: true } : {}),
-      ...(input.materials?.length
-        ? { materialIds: input.materials.map((material) => material.materialId) }
-        : {}),
-      ...interfaceLocale(),
-    }),
-  });
-  const body = (await res.json().catch(() => ({}))) as {
-    id?: string;
-    stageId?: string;
-    status?: SessionStatus;
-    prompt?: string;
-    courseRefs?: CourseRef[];
-    error?: string;
-    errorCode?: string;
-    message?: string;
-  };
-  if (!res.ok || !body.id || !body.stageId) {
-    throw new WorkbenchApiError(
-      body.message ?? body.error ?? `POST /api/agent/sessions -> ${res.status}`,
-      res.status,
-      body.errorCode,
-    );
-  }
-  return {
-    id: body.id,
-    stageId: body.stageId,
-    status: body.status ?? 'queued',
-    prompt: body.prompt ?? input.prompt,
-    // The capability receipt, same idea as `POST /messages`': an older route
-    // answers 202 while silently dropping a field it does not know. The caller
-    // compares what came back with what it sent and says so rather than losing
-    // a mention quietly.
-    courseRefsAccepted: (body.courseRefs?.length ?? 0) >= (input.courseRefs?.length ?? 0),
-  };
 }
 
 /**
- * Name a conversation, or clear the name (`null`) so its title goes back to
- * being derived from the first message.
- *
- * Returns the stored title — normally what was sent, but the server caps the
- * length, so the caller settles its optimistic write on the answer rather than
- * on its own input.
+ * Say in the transcript that the sign-in has ended, and show nothing as going
+ * on: the page hears no more of it. A tool still running is left out, since how
+ * it ends is not known here. The answered function puts back what was shown,
+ * for the log to go on from.
  */
-export async function renameWorkbenchSession(
-  sessionId: string,
-  title: string | null,
-): Promise<string | null> {
-  const res = await fetch(`/api/agent/sessions/${encodeURIComponent(sessionId)}`, {
-    method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ title }),
+export function showSignedOut(code: string): () => void {
+  const { sessionId, status, replaying, chat, waitingKey } = useWorkbenchStore.getState();
+  const text = errorText(getClientTranslation, code, 'workbench.system.runFailed');
+  const settled = settleStreamingThinking(
+    chat.filter((node) => node.key !== waitingKey && node.toolState !== 'running'),
+    Date.now(),
+  ).map((node) =>
+    node.kind === 'assistant' && node.streaming ? { ...node, streaming: false } : node,
+  );
+  useWorkbenchStore.setState({
+    status: 'idle',
+    replaying: false,
+    waitingKey: null,
+    chat: [...settled, { key: 'signed-out', kind: 'system', tone: 'error', text, errorCode: code }],
   });
-  const body = (await res.json().catch(() => ({}))) as {
-    title?: string | null;
-    error?: string;
-    errorCode?: string;
-    message?: string;
-  };
-  if (!res.ok) {
-    throw new WorkbenchApiError(
-      body.message ?? body.error ?? `PATCH /api/agent/sessions -> ${res.status}`,
-      res.status,
-      body.errorCode,
-    );
-  }
-  return body.title ?? null;
-}
-
-export async function cancelWorkbenchSession(sessionId: string): Promise<void> {
-  const res = await fetch(`/api/agent/sessions/${encodeURIComponent(sessionId)}/cancel`, {
-    method: 'POST',
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      message?: string;
-      code?: string;
-      errorCode?: string;
-      status?: SessionStatus;
-    };
-    throw new WorkbenchApiError(
-      body.message ?? body.error ?? `POST cancel -> ${res.status}`,
-      res.status,
-      body.code ?? body.errorCode,
-      body.status,
-    );
-  }
-}
-
-/** Recover the terminal status reported by cancel's already-finished conflict. */
-export function terminalStatusFromCancelError(error: unknown): SessionStatus | null {
-  if (!(error instanceof WorkbenchApiError) || error.status !== 409) return null;
-  if (error.errorCode) {
-    if (error.errorCode !== 'SESSION_ALREADY_TERMINAL') return null;
-    return error.terminalStatus === 'succeeded' ||
-      error.terminalStatus === 'failed' ||
-      error.terminalStatus === 'cancelled'
-      ? error.terminalStatus
-      : null;
-  }
-  // Rolling-deploy compatibility with an older route that returned only text.
-  const match = /^session is already (succeeded|failed|cancelled)$/.exec(error.message);
-  return (match?.[1] as SessionStatus | undefined) ?? null;
-}
-
-/** Handle a terminal cancel conflict; mutate only if its session is still attached. */
-export function recoverTerminalCancelStatus(sessionId: string, error: unknown): boolean {
-  const status = terminalStatusFromCancelError(error);
-  if (!status) return false;
-  if (useWorkbenchStore.getState().sessionId !== sessionId) return true;
-  useWorkbenchStore.setState({ status });
-  return true;
-}
-
-/**
- * The interface language a request is sent from, for the run's material
- * wording (#1880): the shared i18next instance's current language when it is
- * a supported one; otherwise nothing is sent and the server falls back.
- */
-function interfaceLocale(): { locale?: string } {
-  const locale = supportedLocaleOf(i18n.language);
-  return locale ? { locale } : {};
-}
-
-/**
- * Send a follow-up into a live conversation. The server decides the delivery
- * shape (steer into a live run, or queue a new run on an idle session); the
- * event stream carries the bubble and whatever the agent does next, so there
- * is nothing to set locally here.
- *
- * `elementRefs` is omitted from the body entirely when nothing is staged. When
- * present, the control plane validates the complete element identity, persists
- * the refs on the durable user event, and the runner resolves them against the
- * active course before adding them to model context. `courseRefs` — the courses
- * the user named with `@` — follows exactly the same rule, and is likewise
- * absent from the body when the composer has none.
- */
-export async function postWorkbenchMessage(
-  sessionId: string,
-  text: string,
-  materials: WorkbenchMaterial[] = [],
-  elementRefs: readonly ElementRef[] = [],
-  courseRefs: readonly CourseRef[] = [],
-  /** Set when the message answers an `ask_user` question (`question-answer.ts`). */
-  questionAnswer?: QuestionAnswer,
-): Promise<{ elementRefsAccepted: boolean; courseRefsAccepted: boolean }> {
-  const res = await fetch(`/api/agent/sessions/${encodeURIComponent(sessionId)}/messages`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      text,
-      ...(materials.length
-        ? { materialIds: materials.map((material) => material.materialId) }
-        : {}),
-      ...(elementRefs.length ? { elementRefs } : {}),
-      ...(courseRefs.length ? { courseRefs } : {}),
-      ...interfaceLocale(),
-      ...(questionAnswer ? { questionAnswer } : {}),
-    }),
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-    throw new Error(body.message ?? body.error ?? `POST messages -> ${res.status}`);
-  }
-  const body = (await res.json().catch(() => ({}))) as {
-    elementRefsAccepted?: unknown;
-    courseRefsAccepted?: unknown;
-  };
-  return {
-    elementRefsAccepted: body.elementRefsAccepted === true,
-    courseRefsAccepted: body.courseRefsAccepted === true,
+  return () => {
+    if (useWorkbenchStore.getState().sessionId === sessionId) {
+      useWorkbenchStore.setState({ status, replaying, chat, waitingKey });
+    }
   };
 }
 
@@ -2477,7 +2324,6 @@ export class WorkbenchMaterialUploadError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    readonly requestId?: string,
     readonly maxBytes?: number,
   ) {
     super(message);
@@ -2490,7 +2336,7 @@ export class WorkbenchMaterialUploadError extends Error {
     // The owner's asset pool is full (`ASSET_QUOTA_EXCEEDED`): not the
     // per-owner material limits of a 429.
     if (this.status === 507) return t('workbench.material.storageFull');
-    if (this.status !== 413) return this.message;
+    if (this.status !== 413) return t('workbench.material.uploadFailedShort');
     const limit = formatMaterialUploadLimit(this.maxBytes, locale);
     return limit === undefined
       ? t('workbench.material.fileTooLarge')
@@ -2502,7 +2348,7 @@ export class WorkbenchMaterialUploadError extends Error {
     if (this.status === 415) return t('workbench.material.briefUnsupportedType');
     if (this.status === 429) return t('workbench.material.briefQuotaExceeded');
     if (this.status === 507) return t('workbench.material.briefStorageFull');
-    if (this.status !== 413) return this.message;
+    if (this.status !== 413) return t('workbench.material.uploadFailedShort');
     const limit = formatMaterialUploadLimit(this.maxBytes, locale);
     return limit === undefined
       ? t('workbench.material.briefTooLarge')
@@ -2553,71 +2399,14 @@ async function workbenchMaterialPolicy(): Promise<MaterialPolicy | undefined> {
   }
 }
 
-/** A finished `POST /api/materials`: its status, request id and parsed body. */
-interface MaterialPostAnswer {
-  readonly ok: boolean;
-  readonly status: number;
-  readonly requestId?: string;
-  readonly body: unknown;
-}
-
-/**
- * Send the bytes. With `onProgress`, through XMLHttpRequest -- fetch reports
- * no upload progress -- calling it with the share of the bytes sent (0 to 1).
- */
-function postMaterialBytes(
-  file: File,
-  headers: Record<string, string>,
-  onProgress?: (sent: number) => void,
-): Promise<MaterialPostAnswer> {
-  const url = '/api/materials?scope=library';
-  if (onProgress && typeof XMLHttpRequest !== 'undefined') {
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', url);
-      for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
-      xhr.upload.onprogress = (event) => {
-        if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
-      };
-      xhr.onload = () => {
-        let body: unknown = {};
-        try {
-          body = JSON.parse(xhr.responseText);
-        } catch {
-          body = {};
-        }
-        resolve({
-          ok: xhr.status >= 200 && xhr.status < 300,
-          status: xhr.status,
-          requestId: xhr.getResponseHeader('x-request-id') ?? undefined,
-          body,
-        });
-      };
-      xhr.onerror = () => reject(new TypeError('Failed to upload the material'));
-      xhr.send(file);
-    });
-  }
-  return fetch(url, {
-    method: 'POST',
-    headers,
-    body: file,
-    // Required by undici for streaming bodies; harmless otherwise.
-    duplex: 'half',
-  } as RequestInit).then(async (res) => ({
-    ok: res.ok,
-    status: res.status,
-    requestId: res.headers.get('x-request-id') ?? undefined,
-    body: await res.json().catch(() => ({})),
-  }));
-}
-
 /**
  * Upload one file into the caller's durable material library. `onProgress`
- * hears the share of its bytes sent, 0 to 1.
+ * hears the share of its bytes sent, 0 to 1. `signal` cancels the upload, on
+ * the server too.
  */
 export async function uploadWorkbenchMaterial(
   file: File,
-  { onProgress }: { onProgress?: (sent: number) => void } = {},
+  { onProgress, signal }: { onProgress?: (sent: number) => void; signal?: AbortSignal } = {},
 ): Promise<WorkbenchMaterial> {
   // Some Linux browsers report every OOXML file with the generic
   // `application/vnd.ms-office` MIME (#1497) — resolve the concrete type
@@ -2626,7 +2415,7 @@ export async function uploadWorkbenchMaterial(
     mimeType: file.type,
     fileName: file.name,
   });
-  // The route rejects an unsupported type (415) before it applies a size cap;
+  // The server refuses an unsupported type (415) before it applies a size cap;
   // leave those to it so the user is told the format, not the size, is wrong.
   const policy = isWorkbenchMaterialMime(mimeType) ? await workbenchMaterialPolicy() : undefined;
   const maxBytes = MEDIA_MIME_TYPES.includes(mimeType)
@@ -2638,53 +2427,20 @@ export async function uploadWorkbenchMaterial(
     maxBytes > 0 &&
     file.size > maxBytes
   ) {
-    throw new WorkbenchMaterialUploadError(
-      `upload exceeds ${maxBytes} bytes`,
-      413,
-      undefined,
-      maxBytes,
-    );
+    throw new WorkbenchMaterialUploadError(`upload exceeds ${maxBytes} bytes`, 413, maxBytes);
   }
-  // A session extracts what it binds itself: the library's own extraction
-  // (for classic generation) is not started for it.
-  const res = await postMaterialBytes(
-    file,
-    {
-      'content-type': mimeType || 'application/octet-stream',
-      'x-material-filename': encodeURIComponent(file.name),
-    },
-    onProgress,
-  );
-  const body = (res.body ?? {}) as {
-    materialId?: string;
-    originalName?: string;
-    bytes?: number;
-    mime?: string;
-    extraction?: { status?: WorkbenchMaterial['extractionStatus'] };
-    error?: string;
-    message?: string;
-    maxBytes?: unknown;
-  };
-  if (!res.ok || !body.materialId) {
-    const requestId = res.requestId;
-    const message = body.message ?? body.error ?? `POST /api/materials -> ${res.status}`;
-    throw new WorkbenchMaterialUploadError(
-      requestId ? `${message} [requestId=${requestId}]` : message,
-      res.status,
-      requestId,
-      typeof body.maxBytes === 'number' && Number.isFinite(body.maxBytes) && body.maxBytes > 0
-        ? body.maxBytes
-        : undefined,
-    );
+  let stored: MaterialSnapshot;
+  try {
+    stored = await uploadMaterialFile(file, { mimeType, onProgress, signal });
+  } catch (error) {
+    if (!(error instanceof RuntimeApiError) || error instanceof UploadRefusedError) throw error;
+    throw new WorkbenchMaterialUploadError(error.message, error.status);
   }
-  // Prefer the server's echo; fall back to the locally resolved MIME (never
-  // the raw browser value, which may be the generic Office container).
-  const recordMime = body.mime || mimeType || file.type;
   return {
-    materialId: body.materialId,
-    name: body.originalName ?? file.name,
-    bytes: body.bytes ?? file.size,
-    ...(recordMime ? { mimeType: recordMime } : {}),
-    ...(body.extraction?.status ? { extractionStatus: body.extraction.status } : {}),
+    materialId: stored.id,
+    name: stored.originalName ?? file.name,
+    bytes: stored.bytes,
+    mimeType: stored.mimeType,
+    extractionStatus: stored.processing,
   };
 }

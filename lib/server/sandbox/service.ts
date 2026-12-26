@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { createHash, randomUUID } from 'node:crypto';
+import type { WithTransaction } from '@openmaic/storage/document/pg';
 
 import type { OwnerPrincipal } from '@/lib/server/identity/types';
 import {
@@ -14,6 +15,7 @@ import {
   MAX_COMMAND_BYTES,
   MAX_ASSESSMENT_SCRIPT_BYTES,
   type SandboxProvider,
+  type ProjectModelLaunch,
   type SandboxCommandResult,
   type DesktopAction,
 } from '@/lib/sandbox/types';
@@ -26,7 +28,7 @@ import {
   verificationWorkspaceId,
   type WorkspaceMutation,
 } from './managed-workspace';
-import { issuePreviewGrant, previewConfig, verifyPreviewGrant } from './preview';
+import { issuePreviewGrant, previewAppOrigin, previewConfig, verifyPreviewGrant } from './preview';
 import { WORKSPACE_ROOT, workspacePath } from './workspace-archive';
 import {
   checkpointPolicy,
@@ -36,7 +38,14 @@ import {
 import { checkpointIO } from './checkpoint-errors';
 import type { SandboxConfig } from './config';
 import { resolvedSandboxConfig } from './settings';
-import { publicEnvironment, SandboxStore, type PauseApplication, type SandboxRow } from './store';
+import {
+  publicEnvironment,
+  SandboxStore,
+  type PauseApplication,
+  type SandboxRow,
+  type WorkspaceStopTargets,
+  type WorkspaceStopTransaction,
+} from './store';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const WORKSPACE = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -262,7 +271,12 @@ export class SandboxService {
     return publicEnvironment(await this.binding(id));
   }
 
-  async create(requestId: unknown, workspaceId: unknown, profile: unknown = 'code') {
+  async create(
+    requestId: unknown,
+    workspaceId: unknown,
+    profile: unknown = 'code',
+    launch?: ProjectModelLaunch,
+  ) {
     assertSandboxId(requestId);
     if (profile !== 'code' && profile !== 'desktop')
       throw sandboxInvalid('Unknown runtime profile.');
@@ -315,7 +329,7 @@ export class SandboxService {
     }
     let resource;
     try {
-      resource = await this.provider.create(row.id, row.profile);
+      resource = await this.provider.create(row.id, row.profile, launch);
     } catch {
       // Even an apparent failure can hide a successful allocation. No second create.
       return publicEnvironment(await this.store.transition(row, ['creating'], 'unknown'));
@@ -516,6 +530,7 @@ export class SandboxService {
     text: string,
     expectedHash: string,
     beforeWrite?: () => Promise<void>,
+    options?: { resumePendingWrite: boolean },
   ) {
     await this.mutation(id, 'write');
     return this.store.exclusive(id, async (pause) => {
@@ -528,6 +543,8 @@ export class SandboxService {
           );
       };
       const current = await this.readText(id, path);
+      // A pending write may have reached the provider before its acknowledgement was lost.
+      if (options?.resumePendingWrite && current === text) return false;
       assertMatches(current);
       if (current === text) return false;
       if (
@@ -686,9 +703,17 @@ export class SandboxService {
     });
   }
 
-  async startCommand(id: string, body: Record<string, unknown>, epoch?: number) {
+  async startCommand(
+    id: string,
+    body: Record<string, unknown>,
+    epoch?: number,
+    transaction?: WithTransaction,
+  ) {
     await this.mutation(id, 'command');
-    return this.store.exclusive(id, () => this.startCommandUnlocked(id, body, epoch));
+    return this.store.exclusive(id, async () => {
+      const dispatch = await this.prepareCommandUnlocked(id, body, epoch, { transaction });
+      return dispatch();
+    });
   }
 
   /** Host-only entry point for oversized assessment scripts. */
@@ -710,8 +735,13 @@ export class SandboxService {
   /** Reserve a visible application writer before releasing the learning lock.
    * Concurrent Stop/write operations can cancel even an undispatched command.
    */
-  async prepareApplicationCommand(id: string, body: Record<string, unknown>, epoch: number) {
-    return this.applicationCommand(id, body, epoch, true);
+  async prepareApplicationCommand(
+    id: string,
+    body: Record<string, unknown>,
+    epoch: number,
+    transaction?: WithTransaction,
+  ) {
+    return this.applicationCommand(id, body, epoch, true, transaction);
   }
 
   private async applicationCommand(
@@ -719,6 +749,7 @@ export class SandboxService {
     body: Record<string, unknown>,
     epoch: number,
     defer: true,
+    transaction?: WithTransaction,
   ): Promise<() => Promise<SandboxCommandResult>>;
   private async applicationCommand(
     id: string,
@@ -731,6 +762,7 @@ export class SandboxService {
     body: Record<string, unknown>,
     epoch: number,
     defer: boolean,
+    transaction?: WithTransaction,
   ) {
     await this.mutation(id, 'preview');
     await this.mutation(id, 'command');
@@ -745,15 +777,10 @@ export class SandboxService {
           timeoutMs: 3_585_000,
         },
         epoch,
-        { purpose: 'application', defer },
+        { purpose: 'application', defer, transaction },
       );
       return defer ? dispatch : dispatch();
     });
-  }
-
-  private async startCommandUnlocked(id: string, body: Record<string, unknown>, epoch?: number) {
-    const dispatch = await this.prepareCommandUnlocked(id, body, epoch);
-    return dispatch();
   }
 
   private async prepareCommandUnlocked(
@@ -764,10 +791,12 @@ export class SandboxService {
       purpose,
       defer,
       assessmentFile,
+      transaction,
     }: {
       purpose?: 'application';
       defer?: boolean;
       assessmentFile?: boolean;
+      transaction?: WithTransaction;
     } = {},
   ) {
     assertSandboxId(body.requestId);
@@ -805,7 +834,14 @@ export class SandboxService {
     const hash = createHash('sha256')
       .update(JSON.stringify(purpose ? { ...input, purpose } : input))
       .digest('hex');
-    const created = await this.store.reserveCommand(row, input.id, hash, epoch, purpose);
+    const created = await this.store.reserveCommand(
+      row,
+      input.id,
+      hash,
+      epoch,
+      purpose,
+      transaction,
+    );
     return async (): Promise<SandboxCommandResult> => {
       if (created) {
         let dispatched = false;
@@ -979,16 +1015,28 @@ export class SandboxService {
     return { cols, rows };
   }
 
-  async createTerminal(id: string, body: Record<string, unknown>, epoch?: number) {
+  async createTerminal(
+    id: string,
+    body: Record<string, unknown>,
+    epoch?: number,
+    transaction?: WithTransaction,
+  ) {
     await this.mutation(id, 'terminal');
-    return this.store.exclusive(id, () => this.createTerminalUnlocked(id, body, epoch));
+    return this.store.exclusive(id, () =>
+      this.createTerminalUnlocked(id, body, epoch, transaction),
+    );
   }
 
-  private async createTerminalUnlocked(id: string, body: Record<string, unknown>, epoch?: number) {
+  private async createTerminalUnlocked(
+    id: string,
+    body: Record<string, unknown>,
+    epoch?: number,
+    transaction?: WithTransaction,
+  ) {
     assertSandboxId(body.requestId);
     const { cols, rows } = this.terminalSize(body.cols ?? 80, body.rows ?? 24);
     const env = await this.running(id);
-    const reserved = await this.store.reserveTerminal(env, body.requestId, epoch);
+    const reserved = await this.store.reserveTerminal(env, body.requestId, epoch, transaction);
     if (reserved.created) {
       try {
         const pid = await this.provider.createTerminal(
@@ -1055,13 +1103,14 @@ export class SandboxService {
     if (terminal.state !== 'running' || terminal.pid === null)
       throw sandboxConflict('Terminal is not running.');
     // Discovery can outlive a learning release decision. Recheck policy after remote reads.
-    await authorize?.();
     if (body.action === 'input') {
       if (typeof body.data !== 'string' || Buffer.byteLength(body.data) > 16_384)
         throw sandboxInvalid('Terminal input is limited to 16 KiB.');
+      await authorize?.();
       await this.provider.terminalInput(env.resource_id, env.id, terminal.pid, body.data);
     } else if (body.action === 'resize') {
       const { cols, rows } = this.terminalSize(body.cols, body.rows);
+      await authorize?.();
       await this.provider.resizeTerminal(env.resource_id, env.id, terminal.pid, cols, rows);
     } else throw sandboxInvalid('Expected terminal input or resize.');
     return { accepted: true };
@@ -1069,21 +1118,23 @@ export class SandboxService {
 
   async closeTerminal(id: string, terminalId: string) {
     await this.binding(id);
-    return this.store.exclusive(id, async () => {
-      const { env, terminal } = await this.terminalBinding(id, terminalId);
-      if (terminal.state === 'closed') return { id: terminal.id, state: terminal.state };
-      // terminalBinding completed process discovery under the creation lock.
-      // A failed/ambiguous lookup throws and retains the reservation. An explicit
-      // close may retire a no-match reservation; reads never discard an unknown ID.
-      if (terminal.pid !== null)
-        await this.provider.closeTerminal(env.resource_id, env.id, terminal.pid, terminal.id);
-      const updated = await this.store.setTerminal(env, terminal.id, 'closed', terminal.pid);
-      return { id: updated.id, state: updated.state };
-    });
+    return this.store.exclusive(id, () => this.closeTerminalUnlocked(id, terminalId));
+  }
+
+  private async closeTerminalUnlocked(id: string, terminalId: string) {
+    const { env, terminal } = await this.terminalBinding(id, terminalId);
+    if (terminal.state === 'closed') return { id: terminal.id, state: terminal.state };
+    // terminalBinding completed process discovery under the creation lock.
+    // A failed/ambiguous lookup throws and retains the reservation. An explicit
+    // close may retire a no-match reservation; reads never discard an unknown ID.
+    if (terminal.pid !== null)
+      await this.provider.closeTerminal(env.resource_id, env.id, terminal.pid, terminal.id);
+    const updated = await this.store.setTerminal(env, terminal.id, 'closed', terminal.pid);
+    return { id: updated.id, state: updated.state };
   }
 
   async terminalStream(id: string, terminalId: string, signal: AbortSignal) {
-    const { env, terminal } = await this.terminalBinding(id, terminalId);
+    const { env, terminal } = await this.terminalBinding(id, terminalId, signal);
     if (terminal.state !== 'running' || terminal.pid === null)
       throw sandboxConflict('Terminal is not running.');
     return this.provider.terminalStream(env.resource_id, env.id, terminal.pid, signal);
@@ -1155,22 +1206,37 @@ export class SandboxService {
   }
 
   /** Application commands remain managed writers. Cancellation must settle before evidence. */
-  async stopApplications(id: string, signal?: AbortSignal) {
+  async stopApplications(
+    id: string,
+    signal?: AbortSignal,
+    control?: { runId?: string; beforeCancel?: () => Promise<void> },
+  ) {
     const row = await this.binding(id);
-    await this.store.exclusive(id, (pause) => this.stopApplicationsUnlocked(row, pause, signal));
+    if (control?.runId) {
+      const saved = await this.store.command(row, control.runId);
+      if (saved && !['starting', 'running', 'unknown'].includes(saved.state)) return;
+    }
+    await this.store.exclusive(id, (pause) =>
+      this.stopApplicationsUnlocked(row, pause, signal, control),
+    );
   }
 
   private async stopApplicationsUnlocked(
     row: SandboxRow,
     pause: PauseApplication,
     signal?: AbortSignal,
+    control?: { runId?: string; beforeCancel?: () => Promise<void> },
   ) {
     let stopped = false;
     for (const cmd of await this.store.listCommands(row)) {
       if (cmd.purpose !== 'application') continue;
+      if (control?.runId && cmd.id !== control.runId) continue;
       let result = await this.command(row.id, cmd.id, signal);
       if (!['starting', 'running', 'unknown'].includes(result.state)) continue;
       await pause(row.workspace_id);
+      // The active command and the environment lock are now ours. Admit the
+      // stop once, immediately before issuing the first cancellation.
+      if (!stopped) await control?.beforeCancel?.();
       await this.cancelCommand(row.id, cmd.id);
       stopped = true;
       const deadline = Date.now() + 5_000;
@@ -1331,7 +1397,8 @@ export class SandboxService {
     });
   }
 
-  async preview(id: string, port: unknown, epoch?: number) {
+  /** `pageOrigin` is the `Origin` of a request already checked to come from this application. */
+  async preview(id: string, port: unknown, epoch?: number, pageOrigin?: string) {
     await this.mutation(id, 'preview');
     if (
       !Number.isInteger(port) ||
@@ -1349,12 +1416,44 @@ export class SandboxService {
       environmentId: row.id,
       port: port as number,
       epoch: row.preview_epoch,
+      appOrigin: pageOrigin,
     });
   }
 
   async revokePreviews(id: string) {
     await this.store.revokePreviews(await this.binding(id));
     return { revoked: true };
+  }
+
+  async stopWorkspace(id: string, observedEpoch?: number, transaction?: WorkspaceStopTransaction) {
+    const row = await this.binding(id);
+    // Closing a terminal needs the creation lock. Without a terminal, Stop must
+    // still fence an in-flight command that has not reserved its epoch yet.
+    const hasTerminal = (await this.store.listTerminals(row)).some((t) => t.state !== 'closed');
+    const stop = async () => {
+      const targets = await this.store.revokePreviews(
+        row,
+        { epoch: observedEpoch ?? row.preview_epoch, terminalLocked: hasTerminal },
+        transaction,
+      );
+      await this.stopTargetsUnlocked(id, targets);
+    };
+    return hasTerminal ? this.store.exclusive(id, stop) : stop();
+  }
+
+  async resumeWorkspaceStop(id: string, targets: WorkspaceStopTargets) {
+    await this.binding(id);
+    const stop = () => this.stopTargetsUnlocked(id, targets, true);
+    return targets.terminals.length ? this.store.exclusive(id, stop) : stop();
+  }
+
+  private async stopTargetsUnlocked(id: string, targets: WorkspaceStopTargets, retry = false) {
+    for (const commandId of targets.commands) {
+      // A prior cancellation may have succeeded even if a later close failed.
+      if (retry) await this.command(id, commandId);
+      await this.cancelCommand(id, commandId);
+    }
+    for (const terminalId of targets.terminals) await this.closeTerminalUnlocked(id, terminalId);
   }
 
   /** Only the authenticated preview gateway calls this; grants are server-issued, not owner input. */
@@ -1418,7 +1517,7 @@ export class SandboxService {
         transport: 'document',
         expiresAt: binding.grant.expiresAt,
         authorization: undefined,
-        appOrigin: previewConfig().appOrigin,
+        appOrigin: previewAppOrigin(binding.grant.appOrigin),
       };
     const resolved = await this.resolvePreviewProvider(binding);
     const { row, grant, provider, environmentExpiresAt } = resolved;
@@ -1434,6 +1533,7 @@ export class SandboxService {
           environmentId: grant.environmentId,
           port: grant.port,
           epoch: grant.epoch,
+          appOrigin: grant.appOrigin,
         })
       : null;
     const expiresAt = renewal
@@ -1445,7 +1545,7 @@ export class SandboxService {
     const common = {
       expiresAt,
       authorization,
-      appOrigin: previewConfig().appOrigin,
+      appOrigin: previewAppOrigin(grant.appOrigin),
       ...(document && !bootstrap && !resolved.frontend && isLearningWorkspace(row.workspace_id)
         ? { renewableDocument: true }
         : {}),

@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util';
+
+import { withoutImportedSizing } from '@/lib/edit/imported-slide';
 import { createHash } from 'node:crypto';
 import { Type } from 'typebox';
 import type { AgentTool } from '@earendil-works/pi-agent-core';
@@ -14,7 +17,8 @@ import {
   type SceneGenerationContext,
 } from '@openmaic/generation';
 
-import { putSceneBringingCurrent } from './document-writes';
+import { changeScene, putSceneBringingCurrent, sameContent } from './document-writes';
+import { persistStampedNarration } from './narration-writeback';
 import { draftRequired, pendingProjectGuard } from './project-tools';
 
 import type { AppDocumentOutline } from '@/lib/document-store/persistence-types';
@@ -24,7 +28,7 @@ import type { Scene } from '@/lib/types/stage';
 import { COURSE_STAGE_ID_DESCRIPTION } from './course-stage';
 import type { CourseToolDeps } from './course-tools';
 import { runStageMutation } from './mutation-fence';
-import { shiftCourseOrders } from './course-edit/tools';
+import { persistLatestDocument, shiftCourseOrders } from './course-edit/tools';
 import { createGenerationAiCallFactory, sceneContentStage } from './generation-ai-call';
 import {
   describeNarrationVoice,
@@ -43,7 +47,7 @@ const SUPPORTED_SCENE_TYPES = new Set(['slide', 'quiz', 'interactive', 'pbl']);
 const log = createLogger('AgentGenerationTools');
 
 export const SLIDE_DESIGN_DESCRIPTION =
-  'Slide pages only: the designer brief for how this page looks, written the way a designer hands a layout to a production artist. Say (1) what the page must make obvious at a glance; (2) the visual style: background, palette with its roles (title, accent, panels), tone and density; (3) the layout: the regions with rough proportions (for example a title band across the top 15%, then a 60/40 split) and which piece of content sits in each region and in what form (table, numbered steps, cards, diagram, chart, formula, image). Refer to the content by role ("the comparison table", "the three steps"); do not restate it: the words on the page come from brief and materialFacts, and this text is never written onto the page. Write it for every slide you generate; leave it out only to let the generator design the page freely.';
+  'The course-wide visual style the agent fixed, restated per page: say (1) what the page must make obvious at a glance; (2) the visual style: background, palette with its roles (title, accent, panels), tone and density; (3) for slides, the layout: the regions with rough proportions (for example a title band across the top 15%, then a 60/40 split) and which piece of content sits in each region and in what form (table, numbered steps, cards, diagram, chart, formula, image). Refer to the content by role ("the comparison table", "the three steps"); do not restate it: the words on the page come from brief and materialFacts, and this text is never written onto the page. Write it for every slide and interactive page you generate; leave it out only to let the generator design the page freely.';
 
 const SceneParams = Type.Object({
   stageId: Type.String({ description: COURSE_STAGE_ID_DESCRIPTION }),
@@ -131,6 +135,12 @@ const DuplicateParams = Type.Object({
   templateOrder: Type.Optional(Type.Integer({ minimum: 1 })),
   targetOrder: Type.Integer({ minimum: 1 }),
   title: Type.Optional(Type.String()),
+  includeActions: Type.Optional(
+    Type.Boolean({
+      description:
+        'Also copy the narration, spotlights and other actions. Only for a complete copy; leave out when the copy gets new content.',
+    }),
+  ),
 });
 
 type ActionGenerator = typeof generateSceneActions;
@@ -138,6 +148,19 @@ type ActionGenerator = typeof generateSceneActions;
 export interface GenerationToolDeps extends CourseToolDeps {
   aiCall?: AICallFn;
   generateActions?: ActionGenerator;
+}
+
+/** A page's actions under ids of the copy, and without the audio of the original's narration. */
+function copiedActions(actions: readonly Action[], pageId: string): Action[] {
+  return actions.map((action, index) => {
+    const copy: Record<string, unknown> = {
+      ...structuredClone(action),
+      id: `${pageId}-a${index + 1}`,
+    };
+    delete copy.audioId;
+    delete copy.audioUrl;
+    return copy as unknown as Action;
+  });
 }
 
 function sceneIdFor(scenes: readonly Scene[], order: number) {
@@ -159,6 +182,15 @@ function duplicateId(sessionId: string | undefined, callId: string) {
 
 function result(text: string, details: Record<string, unknown>, isError = false) {
   return { content: [{ type: 'text' as const, text }], details, ...(isError ? { isError } : {}) };
+}
+
+/** The user saved a change of the page, or deleted it, while the model worked on it. */
+function changedMeanwhile(sceneId: string) {
+  return result(
+    'Nothing was written: this page was changed or deleted by someone else meanwhile. Read it again before deciding what to do.',
+    { error: 'scene-changed', sceneId },
+    true,
+  );
 }
 
 function outlineFromScene(scene: Scene, snapshot: unknown): SceneOutline {
@@ -297,7 +329,7 @@ export function buildGenerationTools(deps: GenerationToolDeps): AgentTool<never,
     name: 'generate_scene',
     label: 'Generate page',
     description:
-      'Generate and durably persist one page from an explicit title, type, and brief. Reusing an order replaces that page. Content and look are separate inputs: brief and materialFacts say what the page teaches; for a slide, design says how it looks (style and layout) and is rejected for other page types. Interactive pages accept widgetType (simulation/diagram/code/game/visualization3d) plus a matching widgetOutline object; both are rejected for other page types. To put a source figure, table image or generated image on the page, pass it in `media`: one { src, description, width, height } per image, where src is the id returned by use_material_media or generate_image. The content model places them; a page generated without `media` has no images.',
+      'Generate and durably persist one page from an explicit title, type, and brief. Reusing an order replaces that page. Content and look are separate inputs: brief and materialFacts say what the page teaches; for a slide or interactive page, design says how it looks (the course-wide visual style the agent fixed, restated per page) and is rejected for other page types. Interactive pages accept widgetType (simulation/diagram/code/game/visualization3d) plus a matching widgetOutline object; both are rejected for other page types. To put a source figure, table image or generated image on the page, pass it in `media`: one { src, description, width, height } per image, where src is the id returned by use_material_media or generate_image. The content model places them; a page generated without `media` has no images.',
     parameters: SceneParams,
     async execute(_callId, params, signal) {
       if (!Number.isInteger(params.order) || params.order < 1) {
@@ -370,10 +402,10 @@ export function buildGenerationTools(deps: GenerationToolDeps): AgentTool<never,
         );
       }
       const design = params.design?.trim();
-      if (params.design !== undefined && params.type !== 'slide') {
+      if (params.design !== undefined && params.type !== 'slide' && params.type !== 'interactive') {
         return result(
-          'generate_scene only accepts design for slide pages.',
-          { error: 'design-requires-slide', type: params.type },
+          'generate_scene only accepts design for slide and interactive pages.',
+          { error: 'design-requires-slide-or-interactive', type: params.type },
           true,
         );
       }
@@ -534,16 +566,25 @@ export function buildGenerationTools(deps: GenerationToolDeps): AgentTool<never,
         sceneId: existing?.id ?? sceneIdFor(doc.scenes, params.order),
       });
       if (!built) return result('Page assembly failed; nothing was written.', {}, true);
-      const scene = built as Scene;
+      let scene = withoutImportedSizing(built as Scene);
       const runtimeFeedback = await interactiveRuntimeFeedback(
         deps.checkInteractiveRuntime,
         scene,
         doc.stage,
         signal ?? deps.abortSignal,
       );
-      await runStageMutation(signal, () =>
-        putSceneBringingCurrent(deps.store, params.stageId, scene),
-      );
+      const written = await runStageMutation(signal, async () => {
+        if (existing) {
+          // Written anew only over the page it was made from, and where that page is now.
+          return changeScene(deps.store, params.stageId, scene.id, (latest) =>
+            latest && sameContent(latest, existing) ? { ...scene, order: latest.order } : null,
+          );
+        }
+        await putSceneBringingCurrent(deps.store, params.stageId, scene);
+        return scene;
+      });
+      if (!written) return changedMeanwhile(scene.id);
+      scene = written;
       const skill = deps.getActiveSkill?.() ?? null;
       const afterWrite = await deps.store.loadDocument(params.stageId);
       const skillCheck = skillConstraintCheck(skill, afterWrite?.scenes ?? []);
@@ -619,10 +660,19 @@ export function buildGenerationTools(deps: GenerationToolDeps): AgentTool<never,
       );
       if (!actions.length)
         return result('No known actions were generated; the page was unchanged.', {}, true);
-      const next = { ...scene, actions } as Scene;
-      await runStageMutation(signal, () =>
-        putSceneBringingCurrent(deps.store, params.stageId, next),
+      const next = await runStageMutation(signal, () =>
+        changeScene(
+          deps.store,
+          params.stageId,
+          scene.id,
+          // Actions the user wrote meanwhile are not replaced by ones that never saw them.
+          (latest) =>
+            latest && isDeepStrictEqual(latest.actions, scene.actions)
+              ? ({ ...latest, actions } as Scene)
+              : null,
+        ),
       );
+      if (!next) return changedMeanwhile(scene.id);
       deps.onCheckpoint({
         tool: 'generate_actions',
         stageId: params.stageId,
@@ -640,9 +690,7 @@ export function buildGenerationTools(deps: GenerationToolDeps): AgentTool<never,
           ownerId: deps.ownerId,
         });
         if (audio.changed) {
-          await runStageMutation(signal, () =>
-            putSceneBringingCurrent(deps.store, params.stageId, next),
-          );
+          await persistStampedNarration(deps.store, params.stageId, next, signal);
           deps.onCheckpoint({
             tool: 'generate_actions',
             stageId: params.stageId,
@@ -675,7 +723,7 @@ export function buildGenerationTools(deps: GenerationToolDeps): AgentTool<never,
     name: 'duplicate_scene',
     label: 'Duplicate page',
     description:
-      'Copy an existing page to a new position without actions. Replaying the same tool call is idempotent.',
+      'Copy an existing page to a new position, without its actions unless includeActions is set. Replaying the same tool call is idempotent.',
     parameters: DuplicateParams,
     async execute(callId, params, signal) {
       const doc = await deps.store.loadDocument(params.stageId);
@@ -694,31 +742,34 @@ export function buildGenerationTools(deps: GenerationToolDeps): AgentTool<never,
         : scenes.find((scene) => scene.order === params.templateOrder);
       if (!template) return result('Template page not found.', {}, true);
       const at = Math.min(params.targetOrder, scenes.length + 1);
-      const shifted = shiftCourseOrders(
-        scenes,
-        doc.outline as AppDocumentOutline | undefined,
-        at,
-        1,
-      );
       const now = Date.now();
+      const actions = params.includeActions ? copiedActions(template.actions ?? [], id) : [];
       const created = {
-        ...structuredClone(template),
+        ...withoutImportedSizing(structuredClone(template)),
         id,
         outlineId: id,
         stageId: params.stageId,
         order: at,
         title: params.title?.trim() || template.title,
-        actions: [],
+        actions,
         createdAt: now,
         updatedAt: now,
       } as Scene;
-      await runStageMutation(signal, () =>
-        deps.store.saveDocument({
-          ...doc,
-          scenes: [...shifted.scenes, created].sort((a, b) => a.order - b.order),
-          outline: shifted.outline,
-        }),
-      );
+      const written = await persistLatestDocument(deps, params.stageId, signal, (latest) => {
+        const latestScenes = [...latest.scenes].sort((a, b) => a.order - b.order);
+        const latestShifted = shiftCourseOrders(
+          latestScenes,
+          latest.outline as AppDocumentOutline | undefined,
+          at,
+          1,
+        );
+        return {
+          ...latest,
+          scenes: [...latestShifted.scenes, created].sort((a, b) => a.order - b.order),
+          outline: latestShifted.outline,
+        };
+      });
+      if (!written) return result('No course document yet. Call create_stage first.', {}, true);
       deps.onCheckpoint({
         tool: 'duplicate_scene',
         stageId: params.stageId,
@@ -726,7 +777,18 @@ export function buildGenerationTools(deps: GenerationToolDeps): AgentTool<never,
         order: at,
         detail: `duplicated ${template.id}`,
       });
-      return result(`Duplicated "${template.title}" at order ${at}.`, { sceneId: id, order: at });
+      const copied = params.includeActions
+        ? ` Copied ${actions.length} actions.${
+            actions.some((action) => action.type === 'speech')
+              ? ' The copied narration has no audio yet; call generate_tts for this page.'
+              : ''
+          }`
+        : '';
+      return result(`Duplicated "${template.title}" at order ${at}.${copied}`, {
+        sceneId: id,
+        order: at,
+        ...(params.includeActions ? { actions: actions.length } : {}),
+      });
     },
   };
 

@@ -31,11 +31,14 @@ import { ThemeProvider } from '@/lib/hooks/use-theme';
 import { useStageStore } from '@/lib/store';
 import { useSettingsStore } from '@/lib/store/settings';
 import { claimStageSceneLoadToken, isCurrentStageSceneLoadToken } from '@/lib/store/stage';
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { NativeChatContext } from './native-chat-context';
+import { useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { useNarrationAdoption } from '@/lib/audio/use-narration-adoption';
 import { createLogger } from '@/lib/logger';
+import { learnerTurn } from '@/lib/runtime/learner-key';
 import { MediaStageProvider } from '@/lib/contexts/media-stage-context';
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { useClassroomExitHref } from '@/lib/workbench/shell-extensions';
 import { FileQuestion, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useAgentRegistry } from '@/lib/orchestration/registry/store';
@@ -46,7 +49,9 @@ import {
 } from '@/lib/classroom/progressive-load-policy';
 import { useClassroomSession } from '@/lib/classroom/use-classroom-session';
 import { useEditModeFreshness } from '@/lib/classroom/use-edit-mode-freshness';
+import { useProducerConversation } from '@/lib/classroom/use-producer-conversation';
 import { applySceneDeepLink } from '@/lib/classroom/scene-deep-link';
+import { useCourseMediaRuns } from '@/lib/generation-run-client/use-course-media-runs';
 import { useRunCourse } from '@/lib/generation-run-client/use-run-course';
 import {
   pendingSceneFailureText,
@@ -57,14 +62,19 @@ import { PblActivityProvider } from '@/components/scene-renderers/pbl/v3/activit
 const log = createLogger('Classroom');
 
 type ClassroomLoadOutcome = 'loaded' | 'unavailable' | 'absent' | 'failed' | 'cancelled';
-const LOAD_UNAVAILABLE_ERROR = 'load-unavailable';
 
-// stage_link can become visible shortly before its document. Probe only that
-// explicit availability gap, with a small bounded backoff; media conversion
-// and ordinary failures never enter this schedule.
+// The pane asks a few more times for a course that is not there; media
+// conversion and ordinary failures never enter this schedule.
 export function ClassroomSurface(props: { classroomId: string; variant?: 'page' | 'pane' }) {
+  // Somebody signed in or out on this page: open the course again, for them.
+  const [turn, setTurn] = useState(learnerTurn);
+  useEffect(() => {
+    const change = () => setTurn(learnerTurn());
+    window.addEventListener('auth-change', change);
+    return () => window.removeEventListener('auth-change', change);
+  }, []);
   return (
-    <PblActivityProvider classroomId={props.classroomId}>
+    <PblActivityProvider key={turn} classroomId={props.classroomId}>
       <ClassroomSurfaceContent {...props} />
     </PblActivityProvider>
   );
@@ -77,13 +87,15 @@ function ClassroomSurfaceContent({
   readonly classroomId: string;
   readonly variant?: 'page' | 'pane';
 }) {
+  const nativeChat = useContext(NativeChatContext);
   const { loadFromStorage } = useStageStore();
   const loadedClassroomId = useStageStore((s) => s.stage?.id ?? null);
   const { t } = useI18n();
+  const hostExitHref = useClassroomExitHref();
+  const exitHref = variant === 'page' ? hostExitHref : undefined;
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [loadUnavailable, setLoadUnavailable] = useState(false);
   /**
    * The load resolved and no source has this course. A TERMINAL state, kept
    * separate from `error`: an error offers a retry, and there is nothing here
@@ -96,7 +108,11 @@ function ClassroomSurfaceContent({
   const activeClassroomIdRef = useRef<string | null>(null);
   const loadEpochRef = useRef(0);
 
-  const { mayGenerate, refreshOwnership } = useClassroomSession({ classroomId, variant });
+  const { checkingAccess, mayGenerate, refreshOwnership } = useClassroomSession({
+    classroomId,
+    variant,
+  });
+  useProducerConversation({ classroomId, enabled: variant === 'page' && mayGenerate });
   useEditModeFreshness(classroomId, variant);
 
   const loadClassroom = useCallback(
@@ -110,7 +126,7 @@ function ClassroomSurfaceContent({
           loadToken,
           isCurrent,
           loadFromStorage: async (id, token) => {
-            await loadFromStorage(id, token);
+            await loadFromStorage(id, token, nativeChat);
             // `?scene=<id>` opens the page at that scene (links from exported
             // decks). Applied before the rest of the load so the opening
             // scene's media is the one hydrated first. The pane lives inside
@@ -144,8 +160,7 @@ function ClassroomSurfaceContent({
           if (variant === 'page') {
             setNotFound(true);
           }
-          // Inside the workspace the pane treats a miss as the bounded
-          // availability gap (stage_link can land before the document).
+          // Inside the workspace the pane asks a few more times before it says so.
           return 'absent';
         }
 
@@ -156,8 +171,7 @@ function ClassroomSurfaceContent({
         // store still must not become not-found.
         if (useStageStore.getState().stage?.id !== classroomId) {
           if (variant === 'pane') return 'unavailable';
-          setLoadUnavailable(true);
-          setError(LOAD_UNAVAILABLE_ERROR);
+          setError('The course is not the one loaded');
           setLoading(false);
           return 'failed';
         }
@@ -165,14 +179,13 @@ function ClassroomSurfaceContent({
       } catch (error) {
         log.error('Failed to load classroom:', error);
         if (isCurrent()) {
-          setLoadUnavailable(false);
           setError(error instanceof Error ? error.message : 'Failed to load classroom');
           setLoading(false);
         }
         return isCurrent() ? 'failed' : 'cancelled';
       }
     },
-    [classroomId, loadFromStorage, variant],
+    [classroomId, loadFromStorage, nativeChat, variant],
   );
 
   const retryClassroom = useCallback(() => {
@@ -181,7 +194,6 @@ function ClassroomSurfaceContent({
     const isCurrent = () =>
       activeClassroomIdRef.current === classroomId && loadEpochRef.current === loadEpoch;
     setError(null);
-    setLoadUnavailable(false);
     setNotFound(false);
     setLoading(true);
 
@@ -196,8 +208,7 @@ function ClassroomSurfaceContent({
         if (outcome === 'absent') {
           setNotFound(true);
         } else {
-          setLoadUnavailable(true);
-          setError(LOAD_UNAVAILABLE_ERROR);
+          setError('The course is not the one loaded');
         }
       }
     });
@@ -218,7 +229,6 @@ function ClassroomSurfaceContent({
     /* eslint-disable react-hooks/set-state-in-effect -- Course switch must hide stale Stage before async load */
     setLoading(true);
     setError(null);
-    setLoadUnavailable(false);
     setNotFound(false);
     /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -254,8 +264,7 @@ function ClassroomSurfaceContent({
           }
           setLoading(false);
           if (lastGap === 'unavailable') {
-            setLoadUnavailable(true);
-            setError(LOAD_UNAVAILABLE_ERROR);
+            setError('The course is not the one loaded');
           } else {
             setNotFound(true);
           }
@@ -292,6 +301,8 @@ function ClassroomSurfaceContent({
   // A course a server-side generation run produces: the classroom follows the
   // run (its scenes, media and pauses) and sends it Retry.
   const runCourse = useRunCourse({ classroomId, ready: !loading && !error });
+  // Any other course gets failed media from runs of its own.
+  useCourseMediaRuns({ classroomId, ready: !loading && !error });
   // The pending scene's failure card shows the first outline not yet produced;
   // the run's guidance belongs there only when that is the scene it stopped at.
   const pendingOutlineId = useStageStore((s) => s.generatingOutlines[0]?.id);
@@ -299,7 +310,7 @@ function ClassroomSurfaceContent({
 
   const view = resolveClassroomSurfaceView({
     variant,
-    loading,
+    loading: loading || (checkingAccess && !error && !notFound),
     error,
     notFound,
     loadedClassroomId,
@@ -343,10 +354,10 @@ function ClassroomSurfaceContent({
                 <p className="text-lg font-medium">{t('classroom.notFound')}</p>
                 <p className="text-sm text-muted-foreground">{t('classroom.notFoundDesc')}</p>
                 <Link
-                  href="/"
+                  href={exitHref ?? '/'}
                   className="mt-2 px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
                 >
-                  {t('classroom.backToHome')}
+                  {t(exitHref ? 'workbench.common.backToWorkspace' : 'classroom.backToHome')}
                 </Link>
               </div>
             </div>
@@ -356,21 +367,10 @@ function ClassroomSurfaceContent({
               data-testid="classroom-load-error"
             >
               <div className="text-center">
-                <p className="text-destructive mb-4">
-                  {loadUnavailable ? (
-                    t('classroom.loadUnavailable')
-                  ) : (
-                    <>
-                      {t('common.errorPrefix')}
-                      {error}
-                    </>
-                  )}
+                <p className="text-destructive mb-4">{t('classroom.loadUnavailable')}</p>
+                <p className="mb-4 text-sm text-muted-foreground">
+                  {t('classroom.loadUnavailableDesc')}
                 </p>
-                {loadUnavailable ? (
-                  <p className="mb-4 text-sm text-muted-foreground">
-                    {t('classroom.loadUnavailableDesc')}
-                  </p>
-                ) : null}
                 <button
                   onClick={retryClassroom}
                   className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
@@ -382,7 +382,10 @@ function ClassroomSurfaceContent({
           ) : (
             <Stage
               classroomId={classroomId}
-              generationFailureMessage={failureText && translateFailureText(failureText, t)}
+              generationFailureMessage={
+                failureText && translateFailureText(failureText, t, runCourse.failure?.errorCode)
+              }
+              generationFailureDetail={failureText && (runCourse.failure ?? undefined)}
               onRetryOutline={mayGenerate && runCourse.runId ? runCourse.retryOutline : undefined}
             />
           )}

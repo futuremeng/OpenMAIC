@@ -12,6 +12,8 @@
  * Server-only. See `./types.ts` for what each hook is given and when it runs.
  */
 export type {
+  ExportContext,
+  ExportDecision,
   GenerationExecutionContext,
   GenerationFailureClassification,
   GenerationRunAttributes,
@@ -20,5 +22,10 @@ export type {
   GenerationStartContext,
   GenerationStartDecision,
   GenerationStartOrigin,
+  MaterialContext,
+  MaterialDecision,
+  SessionTurnContext,
+  SessionTurnDecision,
+  UploadContext,
 } from './types';
 export { configureGenerationRunHooks } from './registry';

@@ -40,9 +40,13 @@
  * still takes courses), so a drag only ever reorders the unpinned items.
  *
  * Opening a course opens it in the classroom pane.
+ *
+ * A host can add entries to a folder's ⋯ and cards of its own, which open in
+ * place as a folder does (`folderMenuItems`, `coursesItems`).
  */
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -60,7 +64,9 @@ import {
   PinOff,
   Plus,
   Search,
+  SquareArrowOutUpRight,
   Upload,
+  X,
 } from 'lucide-react';
 import { FOLDER_TILE_FRAME, FolderTileCover } from '@/components/discovery/folder-card';
 import { toast } from 'sonner';
@@ -72,6 +78,7 @@ import { useNearViewport } from '@/lib/hooks/use-near-viewport';
 import { LiveInteractiveCover } from '@/components/discovery/live-interactive-cover';
 import { SlideThumbnail } from '@/components/slide-renderer/SlideThumbnail';
 import { ThumbnailSkeleton } from '@/components/discovery/thumbnail-skeleton';
+import { LibraryUnavailable } from '@/components/discovery/library-unavailable';
 import {
   CourseRunStatusIcon,
   courseRunStatusText,
@@ -82,6 +89,13 @@ import {
   pendingCourseName,
 } from '@/lib/generation-run-client/course-card';
 import type { RunSnapshot } from '@/lib/generation-run-client/types';
+import {
+  useClassroomHref,
+  useWorkbenchShellExtensions,
+  type WorkbenchShellCoursesItem,
+  type WorkbenchShellMenuItem,
+} from '@/lib/workbench/shell-extensions';
+import { useCourseMove } from '@/lib/workbench/use-course-move';
 import { filterByName } from '@/lib/workbench/workspace-tree';
 import { apiRenameStage, StageRenameError, STAGE_NAME_MAX_LENGTH } from '@/lib/live/server-api';
 import {
@@ -108,11 +122,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {
-  workspaceFolderAdapter,
-  workspaceFoldersAvailable,
-  WorkspaceFolderNameError,
-} from './workspace-folder-seam';
+import { workspaceFolderAdapter, workspaceFoldersAvailable } from './workspace-folder-seam';
 import { WorkspaceRowMenu } from './workspace-row-controls';
 import { InlineName, newFolderName, type CommitCause } from './inline-name';
 import { RenameNameDialog } from './RenameNameDialog';
@@ -163,6 +173,7 @@ export function WorkspaceCoursesPage({
   pendingRuns,
   onOpenCourse,
   onDeleteCourse,
+  onRemoveCourse,
   onDiscardRun,
   onMakeCourse,
 }: {
@@ -172,6 +183,8 @@ export function WorkspaceCoursesPage({
   readonly onOpenCourse: (courseId: string) => void;
   /** The shell deletes the course AND closes its classroom tab on success. */
   readonly onDeleteCourse: (courseId: string) => Promise<void> | void;
+  /** Take another owner's course off the list, where the host can. */
+  readonly onRemoveCourse?: (courseId: string) => Promise<void> | void;
   /** Discard a run whose course does not exist yet. */
   readonly onDiscardRun?: (runId: string) => Promise<void> | void;
   /** The empty library's way to a first course: the home composer. */
@@ -181,6 +194,9 @@ export function WorkspaceCoursesPage({
   const [query, setQuery] = useState('');
   /** The folder being looked into; null is the whole library. */
   const [folderId, setFolderId] = useState<string | null>(null);
+  const { folderMenuItems, coursesItems = NO_HOST_ITEMS } = useWorkbenchShellExtensions();
+  /** The host card being looked into, as a folder is. */
+  const [hostItemId, setHostItemId] = useState<string | null>(null);
   const foldersAvailable = workspaceFoldersAvailable();
   const { thumbnails, requestThumbnail, retainThumbnails } = useCourseThumbnails();
 
@@ -239,13 +255,10 @@ export function WorkspaceCoursesPage({
     [courses.folders, t],
   );
 
-  /** A refusal from the folder routes, as copy. */
+  /** A refused folder name, as copy. */
   const folderErrorMessage = useCallback(
     (caught: unknown, name: string, fallback: string): string => {
-      const kind =
-        caught instanceof WorkspaceFolderNameError || caught instanceof FolderNameError
-          ? caught.kind
-          : null;
+      const kind = caught instanceof FolderNameError ? caught.kind : null;
       if (kind === 'duplicate') return t('classroom.folderNameExists');
       if (kind === 'tooLong') {
         return t('classroom.folderWidth', {
@@ -255,7 +268,6 @@ export function WorkspaceCoursesPage({
       }
       if (kind === 'empty') return t('classroom.folderNameEmpty');
       if (kind === 'limit') return t('classroom.folderCountLimit');
-      if (kind) return t('classroom.folderNameHint');
       return fallback;
     },
     [t],
@@ -299,10 +311,8 @@ export function WorkspaceCoursesPage({
   );
 
   /**
-   * Commit a course rename through `PATCH /api/stages/:id` — the route owns the
-   * owner gate and the write, so this only maps its refusals onto copy. NOT the
-   * storage boundary's `renameStage`: that reads and rewrites the whole document
-   * client-side, which a name change in a list has no reason to do.
+   * Commit a course rename through the Runtime, which owns the owner gate and the
+   * write, so this only maps its refusals onto copy.
    */
   const submitCourseRename = useCallback(
     async (courseId: string, name: string): Promise<string | null> => {
@@ -332,9 +342,8 @@ export function WorkspaceCoursesPage({
   );
 
   /**
-   * Delete a folder, keeping its courses (`mode=ungroup`, the endpoint's
-   * default): they return to the library's top level. The destructive mode that
-   * also deletes the courses is deliberately NOT offered here — a container's ⋯
+   * Delete a folder, keeping its courses: they return to the library's top level.
+   * Deleting the courses with it is deliberately NOT offered here — a container's ⋯
    * must not be able to destroy work.
    */
   const deleteFolderKeepingCourses = useCallback(
@@ -373,6 +382,8 @@ export function WorkspaceCoursesPage({
     setQuery('');
     // Folders live at the top level; a draft is made where they are.
     setFolderId(null);
+    setHostItemId(null);
+    setFromOthersChosen(false);
     startEdit(
       'newFolder',
       null,
@@ -403,6 +414,8 @@ export function WorkspaceCoursesPage({
   // A folder deleted while this page looks into it.
   const folder = folderId ? courses.folders.find((f) => f.id === folderId) : undefined;
   const activeFolderId = folder ? folder.id : null;
+  // Gone from the host's list while this page looks into it: back to the list.
+  const hostItem = coursesItems.find((item) => item.id === hostItemId);
 
   const counts = useMemo(() => {
     const byFolder = new Map<string, number>();
@@ -460,6 +473,11 @@ export function WorkspaceCoursesPage({
   const togglePin = (key: string) =>
     updatePins((current) => (pinned.has(key) ? unpinItem(current, key) : pinItem(current, key)));
 
+  // Another owner's courses can be looked at alone, once there are any.
+  const [fromOthersChosen, setFromOthersChosen] = useState(false);
+  const hasOthers = courses.classrooms.some((course) => course.isOwner === false);
+  const fromOthers = fromOthersChosen && hasOthers && !searching && !activeFolderId && !hostItem;
+
   const visible = useMemo(() => {
     // A search looks through the whole library, folders and courses alike: a
     // folder is a place, not a filter.
@@ -469,6 +487,9 @@ export function WorkspaceCoursesPage({
         (entry) => entry.kind === 'course' && entry.course.folderId === activeFolderId,
       );
     }
+    if (fromOthers) {
+      return ordered.filter((entry) => entry.kind === 'course' && entry.course.isOwner === false);
+    }
     // The top level: the folders and the courses in no folder (one whose
     // folder is gone counts as in none), as one list.
     return ordered.filter(
@@ -477,7 +498,7 @@ export function WorkspaceCoursesPage({
         !entry.course.folderId ||
         !knownFolders.has(entry.course.folderId),
     );
-  }, [activeFolderId, knownFolders, ordered, query, searching]);
+  }, [activeFolderId, fromOthers, knownFolders, ordered, query, searching]);
 
   /**
    * Each folder's cover: up to three member covers, newest first, as the
@@ -499,14 +520,14 @@ export function WorkspaceCoursesPage({
     }
     return byFolder;
   }, [courses.classrooms, thumbnails]);
-  const atTop = !searching && !activeFolderId;
-  const showFolders = foldersAvailable && atTop;
+  const atTop = !searching && !activeFolderId && !hostItem;
+  const showFolders = foldersAvailable && atTop && !fromOthers;
 
   // ── Scroll paging: one page of cards at a time ──────────────────────
   // The grid renders a page and adds the next as its end nears the viewport;
-  // changing folder or query starts again from one page. Reordering still
+  // changing folder, host card or query starts again from one page. Reordering still
   // works on the whole list (`ordered`), never on what is on screen.
-  const pageKey = `${activeFolderId ?? ''}\u0000${searching ? query : ''}`;
+  const pageKey = [activeFolderId, hostItem?.id, searching ? query : '', fromOthers].join('\u0000');
   const [paging, setPaging] = useState({ key: pageKey, count: COURSE_PAGE_SIZE });
   const shownCount = paging.key === pageKey ? paging.count : COURSE_PAGE_SIZE;
   const shownEntries = visible.length > shownCount ? visible.slice(0, shownCount) : visible;
@@ -535,6 +556,8 @@ export function WorkspaceCoursesPage({
     return () => observer.disconnect();
   }, [hasMore, pageKey, shownCount]);
 
+  const moveCourse = useCourseMove(courses.folders, courses.moveCourse);
+
   // ── Drag: file into a folder, out of one, or reorder ────────────────
   // Every card is a row of one kind, keyed by its typed key, so folders and
   // courses reorder among each other. A folder card is also where a course is
@@ -554,14 +577,19 @@ export function WorkspaceCoursesPage({
     onMoveToFolder: (dragKey: string, target: string | undefined) => {
       const { kind, id: courseId } = parseKey(dragKey);
       if (kind !== 'course') return;
-      const current = courses.classrooms.find((course) => course.id === courseId)?.folderId;
+      const dragged = courses.classrooms.find((course) => course.id === courseId);
       // Onto the folder it is in, or out of none: not a move.
-      if ((current ?? undefined) === target) return;
-      void courses.moveCourse(courseId, target);
+      if (!dragged || dragged.isOwner === false || dragged.folderId === target) return;
+      void moveCourse(dragged, target);
     },
   });
   /** What is being carried, if anything. */
-  const carrying = drag.dragId ? parseKey(drag.dragId).kind : null;
+  const carried = drag.dragId ? parseKey(drag.dragId) : null;
+  const carrying = carried?.kind ?? null;
+  /** Only the learner's own course is filed; neither a folder nor another owner's course is. */
+  const carryingUnfileable =
+    carrying === 'folder' ||
+    courses.classrooms.some((course) => course.id === carried?.id && course.isOwner === false);
   /** The drop props of a card: pinned cards are not a place to reorder to. */
   const cardDragProps = (key: string) =>
     pinned.has(key)
@@ -578,9 +606,13 @@ export function WorkspaceCoursesPage({
     retainThumbnails(new Set(courses.classrooms.map((course) => course.id)));
   }, [courses.classrooms, retainThumbnails]);
 
-  const showPending = atTop && pendingRuns.length > 0;
+  const showPending = atTop && !fromOthers && pendingRuns.length > 0;
+  const hostCards = atTop && !fromOthers ? coursesItems : NO_HOST_ITEMS;
   const empty =
-    visible.length === 0 && !showPending && !(showFolders && edit?.kind === 'newFolder');
+    visible.length === 0 &&
+    !showPending &&
+    hostCards.length === 0 &&
+    !(showFolders && edit?.kind === 'newFolder');
 
   /** One card of the grid: a folder or a course. */
   const renderEntry = (entry: (typeof ordered)[number]) => {
@@ -589,6 +621,11 @@ export function WorkspaceCoursesPage({
       const covers = folderCovers.get(item.id);
       const renaming = edit?.kind === 'folder' && edit.targetId === item.id;
       const isPinned = pinned.has(entry.id);
+      const hostEntries = folderMenuItems?.({
+        id: item.id,
+        name: item.name,
+        courseCount: counts.get(item.id) ?? 0,
+      });
       return (
         <FolderTile
           key={entry.id}
@@ -602,13 +639,13 @@ export function WorkspaceCoursesPage({
           onOpen={() => {
             // From a search result: the folder is a place to go to.
             setQuery('');
+            setHostItemId(null);
             setFolderId(item.id);
           }}
           pinned={isPinned}
           dropProps={{
             ...cardDragProps(entry.id),
-            // A folder is not filed into a folder.
-            ...(carrying === 'folder' ? {} : (drag.folderProps(item.id) as Record<string, string>)),
+            ...(carryingUnfileable ? {} : (drag.folderProps(item.id) as Record<string, string>)),
           }}
           dropActive={carrying === 'course' && drag.folderTarget === item.id}
           dragging={drag.dragId === entry.id}
@@ -628,13 +665,20 @@ export function WorkspaceCoursesPage({
                 testId={`workspace-courses-folder-more-${item.id}`}
                 label={item.name}
                 triggerClassName="ws-card-more-btn"
+                // The host's labels are of any length; a line each reads best.
+                contentClassName={hostEntries?.length ? 'w-auto min-w-40 max-w-72' : undefined}
                 onRename={() => startEdit('folder', item.id, item.name)}
                 extraItems={
-                  <PinMenuItem
-                    testId={`workspace-courses-folder-more-${item.id}`}
-                    pinned={isPinned}
-                    onToggle={() => togglePin(entry.id)}
-                  />
+                  <>
+                    <PinMenuItem
+                      testId={`workspace-courses-folder-more-${item.id}`}
+                      pinned={isPinned}
+                      onToggle={() => togglePin(entry.id)}
+                    />
+                    {hostEntries?.map((hostEntry) => (
+                      <HostMenuItem key={hostEntry.id} item={hostEntry} />
+                    ))}
+                  </>
                 }
                 // Asked as a question rather than confirmed in the menu: this
                 // delete moves courses, and that needs a sentence.
@@ -647,6 +691,8 @@ export function WorkspaceCoursesPage({
       );
     }
     const course = entry.course;
+    // The server refuses every change to a course another owner has.
+    const own = course.isOwner !== false;
     return (
       <CourseCard
         key={entry.id}
@@ -655,8 +701,8 @@ export function WorkspaceCoursesPage({
         cover={thumbnails[course.id]}
         requestThumbnail={requestThumbnail}
         onOpen={() => onOpenCourse(course.id)}
-        folders={foldersAvailable ? courses.folders : null}
-        onMove={(target) => void courses.moveCourse(course.id, target)}
+        folders={foldersAvailable && own ? courses.folders : null}
+        onMove={(target) => void moveCourse(course, target)}
         onCreateAndMove={() => startNewFolder(course.id)}
         nameField={
           edit?.kind === 'course' && edit.targetId === course.id
@@ -670,8 +716,9 @@ export function WorkspaceCoursesPage({
           (edit?.kind === 'course' && edit.targetId === course.id) ||
           edit?.moveCourseId === course.id
         }
-        onStartRename={() => startEdit('course', course.id, course.name)}
-        onDelete={() => onDeleteCourse(course.id)}
+        onStartRename={own ? () => startEdit('course', course.id, course.name) : undefined}
+        onDelete={own ? () => onDeleteCourse(course.id) : undefined}
+        onRemove={!own && onRemoveCourse ? () => void onRemoveCourse(course.id) : undefined}
         pinned={pinned.has(entry.id)}
         onTogglePin={() => togglePin(entry.id)}
         dragProps={cardDragProps(entry.id)}
@@ -725,6 +772,7 @@ export function WorkspaceCoursesPage({
                 type="button"
                 data-testid="workspace-courses-new-folder"
                 onClick={() => startNewFolder()}
+                disabled={courses.state === 'error'}
                 className="ws-page-btn"
               >
                 <FolderPlus className="size-4" aria-hidden="true" />
@@ -737,16 +785,19 @@ export function WorkspaceCoursesPage({
         <div
           className={cn(
             'flex min-w-0 items-center gap-1.5',
-            (folder && !searching) || searching ? 'mb-3.5 mt-8' : 'mt-7',
+            folder || hostItem || searching || hasOthers ? 'mb-3.5 mt-8' : 'mt-7',
           )}
         >
-          {folder && !searching ? (
-            // Inside a folder: the way back, then where you are.
+          {(folder || hostItem) && !searching ? (
+            // Inside a folder or a host's card: the way back, then where you are.
             <>
               <button
                 type="button"
                 data-testid="workspace-courses-back"
-                onClick={() => setFolderId(null)}
+                onClick={() => {
+                  setFolderId(null);
+                  setHostItemId(null);
+                }}
                 {...(drag.folderProps() as Record<string, string>)}
                 className={cn(
                   'ws-section-title ws-quiet inline-flex shrink-0 items-center gap-1 rounded-md px-1 -mx-1',
@@ -764,11 +815,36 @@ export function WorkspaceCoursesPage({
                 className="ws-section-title min-w-0 truncate"
                 data-testid="workspace-courses-folder-title"
               >
-                {folder.name}
+                {(folder ?? hostItem)?.name}
               </h2>
             </>
           ) : searching ? (
             <h2 className="ws-section-title">{t('workspace.coursesPage.results')}</h2>
+          ) : hasOthers ? (
+            <div
+              role="group"
+              aria-label={t('workspace.nav.myCourses')}
+              className="ws-mini-seg"
+              data-testid="workspace-courses-filter"
+            >
+              {[false, true].map((others) => (
+                <button
+                  key={String(others)}
+                  type="button"
+                  aria-pressed={fromOthers === others}
+                  data-testid={`workspace-courses-filter-${others ? 'others' : 'all'}`}
+                  onClick={() => setFromOthersChosen(others)}
+                  className={cn(
+                    'ws-mini-seg-btn !w-auto px-3 text-[13px]',
+                    fromOthers === others && 'ws-mini-seg-on',
+                  )}
+                >
+                  {others
+                    ? t('workspace.coursesPage.fromOthers')
+                    : t('workspace.coursesPage.allCourses')}
+                </button>
+              ))}
+            </div>
           ) : null}
         </div>
         {carryingOut ? (
@@ -785,7 +861,9 @@ export function WorkspaceCoursesPage({
           </div>
         ) : null}
 
-        {courses.state === 'loading' && courses.classrooms.length === 0 ? (
+        {hostItem && !searching ? (
+          hostItem.render()
+        ) : courses.state === 'loading' && courses.classrooms.length === 0 ? (
           <div className="grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-3 xl:grid-cols-4">
             {Array.from({ length: 4 }, (_, index) => (
               <div key={index} className="ws-course-card-thumb relative">
@@ -793,6 +871,8 @@ export function WorkspaceCoursesPage({
               </div>
             ))}
           </div>
+        ) : courses.state === 'error' ? (
+          <LibraryUnavailable onRetry={courses.reload} className="pt-[16.5vh]" />
         ) : empty && !searching && !folder && onMakeCourse ? (
           // The whole library is empty: say how a course gets here, and offer
           // the way there rather than only stating the absence.
@@ -840,6 +920,9 @@ export function WorkspaceCoursesPage({
               />
             ) : null}
             {shownEntries.slice(0, pinnedShown).map(renderEntry)}
+            {hostCards.map((item) => (
+              <Fragment key={item.id}>{item.card(() => setHostItemId(item.id))}</Fragment>
+            ))}
             {showPending
               ? pendingRuns.map((run) => (
                   <PendingRunCard key={run.id} run={run} onDiscard={onDiscardRun} />
@@ -848,7 +931,7 @@ export function WorkspaceCoursesPage({
             {shownEntries.slice(pinnedShown).map(renderEntry)}
           </div>
         )}
-        {hasMore ? (
+        {hasMore && (searching || !hostItem) ? (
           <div
             ref={moreSentinel}
             data-testid="workspace-courses-more-sentinel"
@@ -916,6 +999,7 @@ const COURSE_PAGE_SIZE = 24;
 const NO_COVERS: CourseThumbnail[] = [];
 const NO_ORDER: readonly string[] = [];
 const NO_FOLDERS: Discovery['folders'] = [];
+const NO_HOST_ITEMS: readonly WorkbenchShellCoursesItem[] = [];
 /** The middle share of a folder card that files a course into it. */
 const FOLDER_FILE_ZONE = 0.5;
 
@@ -938,6 +1022,40 @@ function PinMenuItem({
         <Pin className="size-3.5" aria-hidden="true" />
       )}
       {pinned ? t('workspace.coursesPage.unpin') : t('workspace.coursesPage.pin')}
+    </DropdownMenuItem>
+  );
+}
+
+/** A host's entry in a folder's ⋯. */
+function HostMenuItem({ item }: { readonly item: WorkbenchShellMenuItem }) {
+  const Icon = item.icon;
+  const body = (
+    <>
+      {Icon ? <Icon className="size-3.5" aria-hidden /> : <span className="size-3.5" />}
+      <span className="flex-1">{item.label}</span>
+      {item.trailing ? (
+        <span className="text-xs text-muted-foreground">{item.trailing}</span>
+      ) : item.external ? (
+        <SquareArrowOutUpRight className="size-3 opacity-50" aria-hidden="true" />
+      ) : null}
+    </>
+  );
+  return (
+    <DropdownMenuItem
+      asChild={!!item.href}
+      data-testid={`workspace-courses-folder-item-${item.id}`}
+      onSelect={() => item.onSelect?.()}
+    >
+      {item.href ? (
+        <a
+          href={item.href}
+          {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+        >
+          {body}
+        </a>
+      ) : (
+        body
+      )}
     </DropdownMenuItem>
   );
 }
@@ -1118,6 +1236,7 @@ function CourseCard({
   busyWithEdit,
   onStartRename,
   onDelete,
+  onRemove,
   pinned,
   onTogglePin,
   dragProps,
@@ -1130,14 +1249,15 @@ function CourseCard({
   readonly cover: CourseThumbnail | null | undefined;
   readonly requestThumbnail: (stageId: string, version: number) => () => void;
   readonly onOpen: () => void;
-  /** The folders a course can be filed into; null when folders are unavailable. */
+  /** The folders a course can be filed into; null when it cannot be. */
   readonly folders: Discovery['folders'] | null;
   readonly onMove: (folderId: string | undefined) => void;
   readonly onCreateAndMove: () => void;
   /** The name's field while it is being renamed in place; null otherwise. */
   readonly nameField: ReactNode;
   readonly busyWithEdit: boolean;
-  readonly onStartRename: () => void;
+  /** Absent, like `onDelete`, for a course another owner has. */
+  readonly onStartRename?: () => void;
   /** Pinned to the top of My courses (`course-pins`). */
   readonly pinned: boolean;
   readonly onTogglePin: () => void;
@@ -1146,7 +1266,8 @@ function CourseCard({
   readonly dragging?: boolean;
   /** The side of this card a dragged course will land on. */
   readonly dropEdge?: 'before' | 'after' | null;
-  readonly onDelete: () => Promise<void> | void;
+  readonly onDelete?: () => Promise<void> | void;
+  readonly onRemove?: () => void;
 }) {
   const { t } = useI18n();
   const thumbRef = useRef<HTMLDivElement>(null);
@@ -1168,11 +1289,12 @@ function CourseCard({
   }, []);
 
   const name = course.name || t('workspace.untitledCourse');
+  const classroomHref = useClassroomHref();
   // A course its run is still producing opens where its progress (or Retry) is,
   // and is not renamed, filed or deleted until the run ends.
   const open = status
     ? status.kind === 'paused'
-      ? () => window.open(courseRunHref(run!), '_blank', 'noopener')
+      ? () => window.open(courseRunHref(run!, classroomHref), '_blank', 'noopener')
       : undefined
     : onOpen;
 
@@ -1272,6 +1394,15 @@ function CourseCard({
                     </DropdownMenuSubContent>
                   </DropdownMenuSub>
                 ) : null}
+                {onRemove ? (
+                  <DropdownMenuItem
+                    data-testid={`workspace-courses-more-${course.id}-remove`}
+                    onSelect={onRemove}
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                    {t('workspace.coursesPage.remove')}
+                  </DropdownMenuItem>
+                ) : null}
               </>
             }
             onDelete={onDelete}
@@ -1290,6 +1421,7 @@ function PendingRunCard({
   readonly onDiscard?: (runId: string) => Promise<void> | void;
 }) {
   const { t } = useI18n();
+  const classroomHref = useClassroomHref();
   const status = courseRunStatus(run);
   if (!status) return null;
   const name = pendingCourseName(run) || t('workspace.untitledCourse');
@@ -1298,7 +1430,7 @@ function PendingRunCard({
       <button
         type="button"
         data-testid={`workspace-courses-run-${run.id}`}
-        onClick={() => window.open(courseRunHref(run), '_blank', 'noopener')}
+        onClick={() => window.open(courseRunHref(run, classroomHref), '_blank', 'noopener')}
         className="ws-course-card w-full text-left"
       >
         <div className="ws-course-card-thumb relative">

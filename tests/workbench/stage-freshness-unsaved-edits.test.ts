@@ -51,6 +51,7 @@ vi.mock('@/lib/live-mode', () => ({ isLiveMode: true }));
 vi.mock('@/lib/workbench/session-store', () => ({
   appendCompactedReplayEvent: vi.fn(),
   compactReplayEvents: vi.fn(),
+  sessionBuildsCourse: () => false,
   useWorkbenchStore: { getState: () => ({ panelOpen: true, playbackOn: false }) },
 }));
 vi.mock('@/lib/document-store/store', () => ({
@@ -88,7 +89,7 @@ vi.mock('@/lib/utils/stage-storage', () => {
     saveStageDataIncremental: vi.fn(save),
     writeStageChangesForUnload: vi.fn((_stageId: string, changes: readonly unknown[]) => ({
       sent: changes,
-      deferred: [],
+      losesChanges: false,
       settled: (mocks.keepaliveGate ?? Promise.resolve()).then(() => mocks.keepaliveSucceeds),
     })),
     loadStageData: vi.fn().mockResolvedValue(null),
@@ -117,9 +118,17 @@ import {
   useStageStore,
   writePendingChangesForUnload,
 } from '@/lib/store/stage';
-import { unseenScenes } from '@/lib/store/known-scenes';
+import { CourseSaver } from '@/lib/course-saving/course-saver';
+import { setCourseSaver } from '@/lib/course-saving/savers';
 import type { Scene, Stage } from '@/lib/types/stage';
 import { useStageFreshnessSync } from '@/lib/workbench/use-workbench-session';
+import {
+  announceCourse,
+  isScenesRead,
+  isSnapshotRead,
+  scenesBody,
+  snapshotBody,
+} from '../helpers/course-notifications';
 
 function serverScene(id: string, order: number, title: string): ServerScene {
   return {
@@ -143,6 +152,20 @@ function remoteWrite(sceneId: string, title: string) {
 function remoteDelete(sceneId: string) {
   mocks.serverScenes.delete(sceneId);
   mocks.sceneRevs.delete(sceneId);
+  mocks.stageRev += 1;
+}
+
+/** Someone else puts the pages in this order: of the pages that moved, the revs move. */
+function remoteOrder(sceneIds: readonly string[]) {
+  mocks.serverScenes = new Map(
+    sceneIds.map((id, order) => {
+      const scene = (mocks.serverScenes.get(id) as ServerScene | undefined) ?? {
+        ...serverScene(id, -1, id),
+      };
+      if (scene.order !== order) mocks.sceneRevs.set(id, (mocks.sceneRevs.get(id) ?? 0) + 1);
+      return [id, { ...scene, order }];
+    }),
+  );
   mocks.stageRev += 1;
 }
 
@@ -173,9 +196,7 @@ class MockEventSource {
     this.readyState = 2;
   }
   emitFreshness() {
-    for (const fn of this.listeners.get('stage_freshness') ?? []) {
-      fn({ data: JSON.stringify({ type: 'stage_freshness', stageId: 'stage-a', rev: 0 }) });
-    }
+    announceCourse(this);
   }
 }
 
@@ -259,13 +280,13 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/manifest')) {
+      if (isSnapshotRead(url)) {
         mocks.manifestFetches += 1;
         const body = manifest();
         if (mocks.manifestResponseGate) await mocks.manifestResponseGate;
-        return { ok: true, status: 200, json: async () => body };
+        return { ok: true, status: 200, json: async () => snapshotBody(body) };
       }
-      if (url.includes('/scenes?')) {
+      if (isScenesRead(url)) {
         const ids = (new URL(url, 'http://test').searchParams.get('ids') ?? '').split(',');
         mocks.sceneFetches.push(ids);
         // The server answers from what it holds now; the response arrives later.
@@ -274,7 +295,7 @@ beforeEach(() => {
           return scene ? [structuredClone(scene)] : [];
         });
         if (mocks.sceneResponseGate) await mocks.sceneResponseGate;
-        return { ok: true, status: 200, json: async () => ({ scenes }) };
+        return { ok: true, status: 200, json: async () => scenesBody(scenes) };
       }
       return { ok: false, status: 404, json: async () => ({}) };
     }),
@@ -296,14 +317,20 @@ afterEach(async () => {
 describe('a freshness sync with unsaved scene edits', () => {
   it('forgets a scene it removed, so the id written again later counts as new', async () => {
     const source = await openCourse();
-    const stored = [{ id: 'scene-2' }];
-    expect(unseenScenes('stage-a', stored, [])).toEqual([]);
+    const { stage, scenes } = useStageStore.getState();
+    const saver = new CourseSaver('stage-a', { stage: stage!, scenes });
+    setCourseSaver(saver);
 
     remoteDelete('scene-2');
     await act(async () => source.emitFreshness());
 
     expect(useStageStore.getState().scenes.map((scene) => scene.id)).toEqual(['scene-1']);
-    expect(unseenScenes('stage-a', stored, [])).toEqual(stored);
+    // No later save of the page list names it.
+    const structure = { pages: new Set<string>(), structure: true, stage: false, outline: false };
+    expect(saver.saveOnUnload({ stage: stage!, scenes: [scenes[0]!] }, structure)).toEqual({
+      losesChanges: false,
+      settled: null,
+    });
   });
 
   it('keeps an edit still inside the save debounce, and the save writes the edit', async () => {
@@ -490,6 +517,114 @@ describe('a freshness sync with unsaved scene edits', () => {
     expect(mocks.saves).toHaveLength(0);
     const baseline = useStageStore.getState().serverManifestByStage['stage-a'];
     expect(baseline?.scenes.find((scene) => scene.id === 'scene-1')?.rev).toBe(2);
+  });
+});
+
+describe('pages moved elsewhere while the text of one is edited here', () => {
+  const pages = ['scene-1', 'scene-2', 'scene-3', 'scene-4', 'scene-5'];
+  const shownIds = () => useStageStore.getState().scenes.map((scene) => scene.id);
+
+  /** What the course's saver sends for the changes made here. */
+  async function sentEdit(saver: CourseSaver, structure = false) {
+    const { stage, scenes } = useStageStore.getState();
+    const changes = { pages: new Set(['scene-3']), structure, stage: false, outline: false };
+    // The faked server answers 404: only what was asked of it counts here.
+    await saver
+      .save(
+        () => ({ stage: stage!, scenes }),
+        changes,
+        () => false,
+      )
+      .catch(() => {});
+    const calls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/edit'));
+    expect(calls).toHaveLength(1);
+    return JSON.parse(String(calls[0]![1]!.body)) as {
+      scenes: { id: string; changed?: string[]; content: { title: string; order: number } }[];
+    };
+  }
+
+  async function openWithSaver() {
+    pages.forEach((id, order) => {
+      mocks.serverScenes.set(id, serverScene(id, order, id));
+      mocks.sceneRevs.set(id, 1);
+    });
+    const source = await openCourse();
+    const { stage, scenes } = useStageStore.getState();
+    const saver = new CourseSaver('stage-a', { stage: stage!, scenes });
+    setCourseSaver(saver);
+    return { source, saver };
+  }
+
+  it.each([
+    ['the page itself moves', ['scene-1', 'scene-3', 'scene-2', 'scene-4', 'scene-5']],
+    ['several pages move', ['scene-5', 'scene-3', 'scene-1', 'scene-4', 'scene-2']],
+    ['a page is added', ['scene-1', 'new', 'scene-2', 'scene-3', 'scene-4', 'scene-5']],
+    ['a page is removed', ['scene-1', 'scene-3', 'scene-4', 'scene-5']],
+  ])('saves the text and leaves the order alone when %s', async (_name, order) => {
+    const { source, saver } = await openWithSaver();
+    edit('scene-3', 'typed locally');
+    remoteOrder(order);
+    await act(async () => source.emitFreshness());
+
+    expect(shownIds()).toEqual(order);
+    expect(titleOf('scene-3')).toBe('typed locally');
+    const body = await sentEdit(saver);
+    expect(body).toEqual({
+      scenes: [
+        {
+          id: 'scene-3',
+          changed: ['title'],
+          content: expect.objectContaining({ title: 'typed locally' }),
+        },
+      ],
+    });
+  });
+
+  it('follows one move after another before the text is saved', async () => {
+    const { source, saver } = await openWithSaver();
+    edit('scene-3', 'typed locally');
+    remoteOrder(['scene-1', 'scene-3', 'scene-2', 'scene-4', 'scene-5']);
+    await act(async () => source.emitFreshness());
+    remoteOrder(['scene-3', 'scene-5', 'scene-1', 'scene-2', 'scene-4']);
+    await act(async () => source.emitFreshness());
+
+    expect(shownIds()).toEqual(['scene-3', 'scene-5', 'scene-1', 'scene-2', 'scene-4']);
+    expect(await sentEdit(saver)).toEqual({
+      scenes: [expect.objectContaining({ id: 'scene-3', changed: ['title'] })],
+    });
+  });
+
+  it('keeps the move when a page is added here next', async () => {
+    const { source, saver } = await openWithSaver();
+    edit('scene-3', 'typed locally');
+    remoteOrder(['scene-1', 'scene-3', 'scene-2', 'scene-4', 'scene-5']);
+    await act(async () => source.emitFreshness());
+    useStageStore
+      .getState()
+      .insertSceneAfter('scene-5', serverScene('added', 0, 'Added') as unknown as Scene);
+
+    expect(shownIds()).toEqual(['scene-1', 'scene-3', 'scene-2', 'scene-4', 'scene-5', 'added']);
+    const { scenes } = await sentEdit(saver, true);
+    expect(scenes.find(({ id }) => id === 'scene-3')?.content.title).toBe('typed locally');
+  });
+
+  it('keeps an order set here whose save is on the wire', async () => {
+    const { source } = await openWithSaver();
+    const save = deferred();
+    mocks.saveGate = save.promise;
+    const { scenes, setScenes } = useStageStore.getState();
+    const mine = [...scenes].reverse().map((scene, order) => ({ ...scene, order }));
+    setScenes(mine);
+    await settle();
+
+    remoteOrder(['scene-1', 'scene-3', 'scene-2', 'scene-4', 'scene-5']);
+    await act(async () => source.emitFreshness());
+    expect(useStageStore.getState().scenes.map(({ id, order }) => [id, order])).toEqual(
+      mine.map(({ id, order }) => [id, order]),
+    );
+    mocks.saveGate = null;
+    save.release();
+    await settle();
   });
 });
 

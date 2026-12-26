@@ -11,7 +11,7 @@ description: النماذج والمزودون (openmaic.yml وإعدادات ا
 | إعدادات النماذج في تطبيق الويب | مستخدمو مساحة العمل | مزودوهم الخاصون، وتعيينات كل خانة لا يقفلها `openmaic.yml`، وتُحفظ في قاعدة البيانات | فورًا |
 | متغيرات البيئة (`.env.local`، أو Secret الحاوية) | المشغّل | الأسرار التي يشير إليها `openmaic.yml`، وكل خيارات الخادم الأخرى | عند بدء التشغيل |
 
-`DATABASE_URL` is required; other environment variables are optional (see [Deployment](./deployment.mdx)). Providers that use server credentials for model selection also need authorized model lists, as described below. See [`.env.example`](https://github.com/THU-MAIC/OpenMAIC/blob/main/.env.example) for environment variables, [`openmaic.example.yml`](https://github.com/THU-MAIC/OpenMAIC/blob/main/openmaic.example.yml) for a sample model configuration, and [Supported models](./supported-models.mdx) for preset and model IDs.
+Environment variables are optional on your own computer; a deployment needs `DATABASE_URL` (see [Deployment](./deployment.mdx)). Providers that use server credentials for model selection also need authorized model lists, as described below. See [`.env.example`](https://github.com/THU-MAIC/OpenMAIC/blob/main/.env.example) for environment variables, [`openmaic.example.yml`](https://github.com/THU-MAIC/OpenMAIC/blob/main/openmaic.example.yml) for a sample model configuration, and [Supported models](./supported-models.mdx) for preset and model IDs.
 
 بدءًا من الإصدار 1.6.0، اضبط المزوّدين والخانات من إعدادات النماذج أو في `openmaic.yml`. [الانتقال من الإعدادات القديمة](#الانتقال-من-الإعدادات-القديمة)
 
@@ -232,7 +232,7 @@ lock: [llm, video]   # هذه الخانات وكل الخانات تحتها
 
 تقرأ إعدادات النماذج في تطبيق الويب الشجرة نفسها وتعدّلها لمساحة العمل الحالية:
 
-- **Token Plan**: يضيف ربط خطة مزودها بالمفتاح ويملأ الخانات التي توصي بها الخطة ولم تُعيّن بعد. يزيل فك الربط المزود، وتعود الخانات التي كانت تستخدمه إلى اتباع خاناتها الأم.
+- **Token Plan**: يضيف ربط خطة مزودها بالمفتاح ويملأ الخانات التي توصي بها الخطة ولم تُعيّن بعد. والخطة ذات الحساب، مثل Olive، تُربط بتسجيل الدخول لا بمفتاح. يزيل فك الربط المزود، وتعود الخانات التي كانت تستخدمه إلى اتباع خاناتها الأم.
 - **خدمات النماذج**: تبويب لكل قدرة (نماذج اللغة، الصور، الفيديو، تحويل النص إلى كلام، التعرف على الكلام، تحليل المستندات، البحث على الويب) يسرد خدماتها. يُعرض مزودو `openmaic.yml` للقراءة فقط ودون أي معلومات عن مفاتيحهم. الخدمة التي تعدّها مساحة العمل تصبح مزودًا لها: مفتاحها للكتابة فقط ولا يظهر إلا كقناع مثل `…abcd`، والعنوان المخصص متاح لنماذج اللغة فقط (تستخدم Azure Speech نقطة النهاية الرسمية لمنطقتها، مثل `https://<region>.tts.speech.microsoft.com`)، والخدمات المستضافة ذاتيًا وأزواج المفاتيح تُعدّ في `openmaic.yml`. تتحقق أزرار الاختبار من المزود المحفوظ على الخادم.
 - **إعدادات نماذج الدورة**: النموذج الرئيسي هو خانة `llm`، ولكل مرحلة في المسار خانتها (اتباع النموذج الرئيسي يعني أنه لا تعيين خاصًا بالمرحلة)؛ وتضبط مفاتيح الصور والفيديو والكلام والبحث والتفريغ خانتها على `null`. الخانة المقفلة سطر واحد للقراءة فقط، والخانة التي على قيمة الخادم الافتراضية تعرض **إعادة التعيين إلى افتراضي الخادم** بعد أن يغيّرها المستخدم.
 
@@ -279,19 +279,12 @@ OPENMAIC_CONFIG=/etc/openmaic/openmaic.yml   # اختياري: مسار آخر �
 
 ### عملاء API وحقول الطلب المهملة
 
-بدءًا من 1.7.0 تعيد حقول الاتصال التالية HTTP 400 مع تعليمات الانتقال بغض النظر عن `allowUserKeys`. استخدم الخانات للاستدعاءات العادية، و`provider` لاختبار مزود محفوظ، و`previewProvider` / `previewModel` للمعاينة. لا يزال بإمكان طلب PDF اختيار محلّل محلي مثل `unpdf`. يتم تجاهل إعدادات التفكير ومصادر Baidu الفرعية في الطلب.
+بدءًا من 1.7.0 تعيد حقول الاتصال التالية HTTP 400 مع تعليمات الانتقال بغض النظر عن `allowUserKeys`. استخدم الخانات للاستدعاءات العادية، و`provider` لاختبار مزود محفوظ. لا يزال بإمكان طلب PDF اختيار محلّل محلي مثل `unpdf`. يتم تجاهل إعدادات التفكير ومصادر Baidu الفرعية في الطلب.
 
 | المسار | الحقول المتقاعدة |
 | --- | --- |
 | `POST /api/chat/pi` | `model`, `apiKey`, `baseUrl`, `providerType`, `webSearchProviderId`, `webSearchApiKey`, `webSearchBaseUrl`, `webSearchModelId` |
-| `POST /api/verify-model` | `apiKey`, `baseUrl`, `providerType`, `model` (عند عدم تحديد مزود محفوظ) |
-| `POST /api/generate/tts` | `ttsProviderId`, `ttsApiKey`, `ttsBaseUrl`, `ttsModelId` |
-| `POST /api/generate/voice` | `providerId`, `ttsApiKey`, `ttsBaseUrl`, `ttsModelId` |
-| `POST /api/transcription` | `providerId`, `modelId`, `apiKey`, `baseUrl` |
 | `POST /api/parse-pdf` | `apiKey`, `baseUrl`, `providerId` (للمزود البعيد فقط) |
-| `POST /api/verify-pdf-provider` | `providerId`, `apiKey`, `baseUrl`, `accessKeyId`, `accessKeySecret` |
-| `POST /api/provider/probe-models` | `baseUrl`, `apiKey`, `modelsUrl` |
-| `POST /api/azure-voices` | مسار POST بالكامل |
 
 لم تعد طلبات التوليد بحاجة إلى حمل مفاتيح أو اختيارات نماذج: استدعاءات API التي تعمل بلا متصفح، مثل `/api/generate-classroom`، تُحل عبر الخانات نفسها التي يستخدمها تطبيق الويب، لمساحة عمل المستدعي.
 
@@ -509,9 +502,6 @@ NEXT_PUBLIC_SHOW_VOCATIONAL_TEST_UI=true
 # عرض مدخل تصدير الفيديو
 NEXT_PUBLIC_ENABLE_VIDEO_EXPORT=true
 
-# عرض مدخل استيراد PPTX التجريبي
-NEXT_PUBLIC_ENABLE_PPTX_IMPORT=true
-
 # موقع التوثيق الذي يفتحه عنصر «التوثيق» في قائمة الحساب (الافتراضي /docs على النطاق نفسه)
 NEXT_PUBLIC_DOCS_URL=https://docs.example.com
 ```
@@ -520,7 +510,7 @@ NEXT_PUBLIC_DOCS_URL=https://docs.example.com
 
 أُزيلت محادثة الصف القديمة المبنية على director-graph، ولم يعد `NEXT_PUBLIC_PI_CHAT_ENABLED` يختار مسار المحادثة. احذف هذا المتغير من إعداداتك: لا يقبل بناء production إلا ترك المتغير غير مضبوط، أو سلسلة فارغة، أو `true`، أو `1` (مطابقة تامة)، ويفشل مع إرشادات الانتقال عند أي قيمة أخرى. في Docker Compose، يوفّر `env_file` الخاص بالخدمة (`.env.local`) قيم وقت التشغيل، لا وسائط البناء.
 
-استيراد PPTX لا يزال تجريبيًا، والنتائج لم تُدمج بالكامل في تدفق بيانات الصف. جميع متغيرات `NEXT_PUBLIC_*` هي مفاتيح بناء؛ عند نشر Docker، يجب تمريرها كـ build args، لا يمكن فقط تعيينها في بيئة الحاوية.
+جميع متغيرات `NEXT_PUBLIC_*` هي مفاتيح بناء؛ عند نشر Docker، يجب تمريرها كـ build args، لا يمكن فقط تعيينها في بيئة الحاوية.
 
 ## خيارات خادم أخرى
 

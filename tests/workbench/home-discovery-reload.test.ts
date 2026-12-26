@@ -13,6 +13,17 @@ const mocks = vi.hoisted(() => ({
   setStageFolder: vi.fn(async () => undefined),
   toastError: vi.fn(),
   gateOpen: true,
+  watch: null as null | {
+    onCaughtUp: () => void;
+    onChange: (resource: { type: string; id: string }) => void;
+  },
+}));
+
+vi.mock('@/lib/owner-notifications-client', () => ({
+  watchOwnerNotifications: (handlers: NonNullable<typeof mocks.watch>) => {
+    mocks.watch = handlers;
+    return { live: () => true, close: () => (mocks.watch = null) };
+  },
 }));
 
 vi.mock('@/components/access-code-guard', () => ({
@@ -37,11 +48,11 @@ vi.mock('@/lib/utils/stage-storage', () => ({
   listFolders: mocks.listFolders,
   deleteStageData: mocks.deleteStageData,
   setStageFolder: mocks.setStageFolder,
-  renameStage: vi.fn(),
   createFolder: vi.fn(),
   renameFolder: vi.fn(),
   deleteFolder: vi.fn(),
   FolderNameError: class FolderNameError extends Error {},
+  LIBRARY_CHANGED_EVENT: 'openmaic:library-changed',
 }));
 vi.mock('@/lib/utils/folder-name-validation', () => ({
   displayNameWidth: (value: string) => value.length,
@@ -56,7 +67,12 @@ vi.mock('@/lib/import/use-import-classroom', () => ({
   }),
 }));
 
-import { useHomeDiscovery, type HomeDiscovery } from '@/lib/hooks/use-home-discovery';
+import {
+  LIBRARY_SETTLE_MS,
+  useHomeDiscovery,
+  type HomeDiscovery,
+} from '@/lib/hooks/use-home-discovery';
+import { LIBRARY_RETRY_MS } from '@/lib/hooks/use-library-recovery';
 
 let root: Root | null = null;
 let discovery: HomeDiscovery | null = null;
@@ -110,7 +126,7 @@ async function mountDiscovery() {
 }
 
 describe('home discovery authoritative reloads', () => {
-  it('keeps a usable tree visible when a background reload fails', async () => {
+  it('keeps a usable tree visible when a background reload fails, and says so', async () => {
     await mountDiscovery();
     mocks.listStages.mockRejectedValueOnce(new Error('transient'));
 
@@ -118,7 +134,57 @@ describe('home discovery authoritative reloads', () => {
 
     expect(discovery?.state).toBe('ready');
     expect(discovery?.classrooms).toEqual([course]);
-    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts a course back when neither its delete nor the next read gets through', async () => {
+    await mountDiscovery();
+    mocks.deleteStageData.mockRejectedValueOnce(new Error('down'));
+    mocks.listStages.mockRejectedValueOnce(new Error('down'));
+
+    await act(async () => discovery?.deleteCourse(course.id));
+
+    expect(discovery?.classrooms).toEqual([course]);
+  });
+
+  it('follows what another window or the command line changes', async () => {
+    vi.useFakeTimers();
+    try {
+      await mountDiscovery();
+      const settle = () => act(async () => vi.advanceTimersByTimeAsync(LIBRARY_SETTLE_MS));
+      const folder = { id: 'folder-1', name: 'Physics' };
+      mocks.listStages.mockResolvedValue([]);
+      mocks.listFolders.mockResolvedValueOnce([folder]);
+      mocks.listStages.mockClear();
+
+      // Several changes in a row are read once; a conversation is not the library's.
+      mocks.watch!.onChange({ type: 'course', id: course.id });
+      mocks.watch!.onChange({ type: 'folder', id: folder.id });
+      await settle();
+      expect(discovery?.classrooms).toEqual([]);
+      expect(discovery?.folders).toEqual([folder]);
+      expect(mocks.listStages).toHaveBeenCalledTimes(1);
+      mocks.watch!.onChange({ type: 'session', id: 'session-1' });
+      await settle();
+      expect(mocks.listStages).toHaveBeenCalledTimes(1);
+
+      // Changes missed while the connection was down.
+      mocks.watch!.onCaughtUp();
+      await settle();
+      expect(mocks.listStages).toHaveBeenCalledTimes(2);
+
+      // A hidden page waits until it is looked at.
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      mocks.watch!.onChange({ type: 'course', id: course.id });
+      await settle();
+      expect(mocks.listStages).toHaveBeenCalledTimes(2);
+      hidden.mockRestore();
+      document.dispatchEvent(new Event('visibilitychange'));
+      await settle();
+      expect(mocks.listStages).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not let an in-flight pre-delete snapshot resurrect a deleted course', async () => {
@@ -181,6 +247,60 @@ describe('home discovery authoritative reloads', () => {
     mocks.listFolders.mockRejectedValueOnce(new Error('transient'));
     await act(async () => discovery?.reload());
     expect(discovery?.foldersState).toBe('ready');
+  });
+});
+
+describe('home discovery while the library cannot be read', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const mount = async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () =>
+      root?.render(createElement(Harness, { onDiscovery: (value) => void (discovery = value) })),
+    );
+  };
+
+  it('stays in the error state while it reads again by itself, until that works', async () => {
+    vi.useFakeTimers();
+    mocks.listStages
+      .mockReset()
+      .mockRejectedValueOnce(new Error('down'))
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValue([course]);
+    await mount();
+    expect(discovery?.state).toBe('error');
+
+    await act(async () => vi.advanceTimersByTimeAsync(LIBRARY_RETRY_MS));
+    expect(mocks.listStages).toHaveBeenCalledTimes(2);
+    expect(discovery?.state).toBe('error');
+
+    await act(async () => vi.advanceTimersByTimeAsync(LIBRARY_RETRY_MS));
+    expect(discovery?.state).toBe('ready');
+    expect(discovery?.classrooms).toEqual([course]);
+
+    await act(async () => vi.advanceTimersByTimeAsync(LIBRARY_RETRY_MS * 3));
+    expect(mocks.listStages).toHaveBeenCalledTimes(3);
+    // The page shows the failure where the list would be, not in a message.
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it('keeps the list and says so once per outage', async () => {
+    vi.useFakeTimers();
+    await mount();
+    mocks.listStages.mockRejectedValue(new Error('down'));
+    await act(async () => discovery?.reload());
+    await act(async () => vi.advanceTimersByTimeAsync(LIBRARY_RETRY_MS * 3));
+    expect(discovery?.classrooms).toEqual([course]);
+    expect(mocks.listStages).toHaveBeenCalledTimes(5);
+    expect(mocks.toastError).toHaveBeenCalledTimes(1);
+
+    mocks.listStages.mockResolvedValue([course]);
+    await act(async () => vi.advanceTimersByTimeAsync(LIBRARY_RETRY_MS));
+    mocks.listStages.mockRejectedValue(new Error('down'));
+    await act(async () => discovery?.reload());
+    expect(mocks.toastError).toHaveBeenCalledTimes(2);
   });
 });
 

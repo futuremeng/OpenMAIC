@@ -33,6 +33,8 @@ export const WORKSPACE_VIEW_PARAM = 'view';
 export const WORKSPACE_LIBRARY_VIEW = 'library';
 /** The owner's course library ("My courses"). */
 export const WORKSPACE_COURSES_VIEW = 'courses';
+/** The phone's "My" tab: the account, my courses and the preferences. Phones only. */
+export const WORKSPACE_MY_VIEW = 'my';
 
 /**
  * Whether a string can name a main-area page. Built-in pages and the pages a
@@ -86,7 +88,7 @@ export interface ParamReader {
  * A param is present only if it is a non-empty string. `?session=` with no
  * value is the same as no param at all — a truncated link must land on the
  * home surface rather than attaching to a session whose id is the empty
- * string (which would fetch `/api/agent/sessions/` and hang the pane on a
+ * string (which would read `/api/v1/sessions//snapshot` and hang the pane on a
  * loading state forever).
  */
 function readParam(search: ParamReader, name: string): string | null {

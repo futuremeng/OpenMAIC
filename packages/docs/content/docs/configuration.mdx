@@ -11,7 +11,7 @@ OpenMAIC has three configuration sources, and each has one job:
 | Model settings in the web app | Users of a workspace | Their own providers, and assignments for every slot `openmaic.yml` does not lock, stored in the database | Immediately |
 | Environment variables (`.env.local`, a container secret) | The operator | Secrets that `openmaic.yml` references, and every other server option | At startup |
 
-`DATABASE_URL` is required; other environment variables are optional (see [Deployment](./deployment.mdx)). Providers that use server credentials for model selection also need authorized model lists, as described below. See [`.env.example`](https://github.com/THU-MAIC/OpenMAIC/blob/main/.env.example) for environment variables, [`openmaic.example.yml`](https://github.com/THU-MAIC/OpenMAIC/blob/main/openmaic.example.yml) for a sample model configuration, and [Supported models](./supported-models.mdx) for preset and model IDs.
+Environment variables are optional on your own computer; a deployment needs `DATABASE_URL` (see [Deployment](./deployment.mdx)). Providers that use server credentials for model selection also need authorized model lists, as described below. See [`.env.example`](https://github.com/THU-MAIC/OpenMAIC/blob/main/.env.example) for environment variables, [`openmaic.example.yml`](https://github.com/THU-MAIC/OpenMAIC/blob/main/openmaic.example.yml) for a sample model configuration, and [Supported models](./supported-models.mdx) for preset and model IDs.
 
 Earlier releases configured models only through provider environment variables, `server-providers.yml`, `DEFAULT_MODEL` and `MODEL_ROUTES`. Since 1.6.0, use Model Settings or `openmaic.yml`; see [Migrating from the legacy configuration](#migrating-from-the-legacy-configuration).
 
@@ -247,7 +247,7 @@ One rule decides every control: it is shown only if using it can change somethin
 
 The model settings in the web app read and edit the same tree for the current workspace:
 
-- **Token Plan**: connecting a plan adds its provider with the key and fills the slots the plan recommends that are still unassigned. Disconnecting removes the provider; the slots that used it follow their parents again.
+- **Token Plan**: connecting a plan adds its provider with the key and fills the slots the plan recommends that are still unassigned. A plan with an account, such as Olive, is connected by signing in instead of with a key. Disconnecting removes the provider; the slots that used it follow their parents again.
 - **Model Services**: one tab per capability (language models, images, video, text to speech, speech recognition, document parsing, web search) lists its services. Providers from `openmaic.yml` are shown read-only and without anything about their keys. A service the workspace sets up becomes a workspace provider: its key is write-only and shown only as a mask such as `…abcd`, a custom endpoint is possible for language models only (Azure Speech takes its official regional endpoint, such as `https://<region>.tts.speech.microsoft.com`), and self-hosted services and key pairs are configured in `openmaic.yml`. The test buttons check the saved provider on the server.
 - **Course Model Config**: the main model is the `llm` slot and each pipeline stage is its own slot (following the main model means the stage has no assignment of its own); the image, video, speech, search and transcription switches set their slot to `null`. A locked slot is one read-only line, and a slot on a server default offers **Reset to server default** once a user has changed it.
 
@@ -344,19 +344,12 @@ A deployment that wants users to reach internal services declares those provider
 
 ### API clients and deprecated request fields
 
-In 1.7.0, the connection fields below return HTTP 400 with migration instructions, regardless of `allowUserKeys`. Use slots for normal calls, `provider` for saved-provider tests, and `previewProvider` / `previewModel` for previews. A PDF request may still select a local parser such as `unpdf`. Per-request thinking and Baidu sub-source selections are ignored.
+In 1.7.0, the connection fields below return HTTP 400 with migration instructions, regardless of `allowUserKeys`. Use slots for normal calls and `provider` for saved-provider tests. A PDF request may still select a local parser such as `unpdf`. Per-request thinking and Baidu sub-source selections are ignored.
 
 | Route | Retired fields |
 | --- | --- |
 | `POST /api/chat/pi` | `model`, `apiKey`, `baseUrl`, `providerType`, `webSearchProviderId`, `webSearchApiKey`, `webSearchBaseUrl`, `webSearchModelId` |
-| `POST /api/verify-model` | `apiKey`, `baseUrl`, `providerType`, `model` (without a saved provider) |
-| `POST /api/generate/tts` | `ttsProviderId`, `ttsApiKey`, `ttsBaseUrl`, `ttsModelId` |
-| `POST /api/generate/voice` | `providerId`, `ttsApiKey`, `ttsBaseUrl`, `ttsModelId` |
-| `POST /api/transcription` | `providerId`, `modelId`, `apiKey`, `baseUrl` |
 | `POST /api/parse-pdf` | `apiKey`, `baseUrl`, `providerId` (remote only) |
-| `POST /api/verify-pdf-provider` | `providerId`, `apiKey`, `baseUrl`, `accessKeyId`, `accessKeySecret` |
-| `POST /api/provider/probe-models` | `baseUrl`, `apiKey`, `modelsUrl` |
-| `POST /api/azure-voices` | entire POST endpoint |
 
 Generation requests no longer need to carry keys or model choices: browserless API calls such as `/api/generate-classroom` resolve through the same slots as the web app, for the workspace of the caller.
 
@@ -574,9 +567,6 @@ NEXT_PUBLIC_SHOW_VOCATIONAL_TEST_UI=true
 # Show the video export entry point
 NEXT_PUBLIC_ENABLE_VIDEO_EXPORT=true
 
-# Show the experimental PPTX import entry point
-NEXT_PUBLIC_ENABLE_PPTX_IMPORT=true
-
 # Docs site opened from the account menu (default: /docs on the same origin)
 NEXT_PUBLIC_DOCS_URL=https://docs.example.com
 ```
@@ -585,13 +575,7 @@ Classroom chat always runs on Pi, which requires a model with tool (function) ca
 
 The old director-graph classroom chat has been removed, and `NEXT_PUBLIC_PI_CHAT_ENABLED` no longer selects a chat path. Remove it from your configuration: a production build accepts only unset, an empty string, `true` or `1` (exact match) and fails with migration guidance on any other value. With Docker Compose, the service `env_file` (`.env.local`) supplies runtime values, not build args.
 
-PPTX import is still experimental, and its parsed output is not yet fully integrated into the classroom data flow. All `NEXT_PUBLIC_*` variables above are build-time flags. Docker deployments must also pass them as build args; setting them only as container runtime environment variables is not sufficient.
-
-### Exporter SDK rollout
-
-`OPENMAIC_ENABLE_EXPORTER_SDK` is a server runtime flag that defaults to off. Set it to `true` or `1` on the instances that should use `@openmaic/exporter` for PPTX, Resource Pack, standalone HTML, and classroom ZIP exports. To roll back, unset the flag or set it to `false` to use the app's original export path.
-
-Restart the application instance and refresh the page to apply either change. The same build can run with either setting. For Docker Compose, set the variable in `.env.local` and apply it with `docker compose up -d --force-recreate openmaic`.
+All `NEXT_PUBLIC_*` variables above are build-time flags. Docker deployments must also pass them as build args; setting them only as container runtime environment variables is not sufficient.
 
 ## Other server options
 
@@ -611,7 +595,13 @@ RENDER_SERVICE_URL=http://render-service:9000
 LOG_LEVEL=info
 LOG_FORMAT=pretty
 LLM_THINKING_DISABLED=false
+
+# Stop sending the generic chat_template_kwargs thinking switch for models
+# missing from the built-in catalogue; for gateways whose upstream rejects it
+# OPENMAIC_UNCATALOGUED_THINKING_BODY_PARAMS=off
 ```
+
+Models that are not in the built-in catalogue receive a generic vLLM-style `chat_template_kwargs.enable_thinking` switch whenever a caller states the thinking mode explicitly — the classroom director does, to keep answers responsive. Some OpenAI-compatible gateways forward the parameter to an upstream that rejects it, and every classroom question then fails with an upstream error. Set `OPENMAIC_UNCATALOGUED_THINKING_BODY_PARAMS=off` to stop sending the switch to those backends.
 
 ## Legacy provider environment variables
 

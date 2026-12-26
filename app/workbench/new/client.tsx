@@ -11,10 +11,13 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  createWorkbenchSession,
-  WorkbenchApiError,
-  type WorkbenchMaterial,
-} from '@/lib/workbench/session-store';
+  commandFailureCode,
+  commandFailureText,
+  isUnknownSkill,
+  workbenchSessions,
+} from '@/lib/workbench/session-client';
+import { ErrorAction } from '@/components/error-action';
+import type { WorkbenchMaterial } from '@/lib/workbench/session-store';
 import type { CourseRef } from '@/lib/workbench/course-refs';
 import { workspaceHref } from '@/lib/workbench/workspace-panes';
 import { useI18n } from '@/lib/hooks/use-i18n';
@@ -47,7 +50,7 @@ export function WorkbenchLaunchBridge() {
   const searchParams = useSearchParams();
   const { t } = useI18n();
   const launched = useRef<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; code?: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [skillOverride, setSkillOverride] = useState<string | null | undefined>(undefined);
   const intent = useMemo<LegacyLaunchIntent | null>(() => {
@@ -74,50 +77,48 @@ export function WorkbenchLaunchBridge() {
       router.replace('/workspace');
       return;
     }
-    createWorkbenchSession({
-      prompt: intent.prompt.trim(),
-      ...(skill ? { skill } : {}),
-      ...(intent.materials?.length ? { materials: intent.materials } : {}),
-      ...(intent.courseRefs?.length ? { courseRefs: intent.courseRefs } : {}),
-    })
-      .then((session) => {
-        if (session.courseRefsAccepted === false) {
-          toast.warning(t('workspace.courseMention.notAccepted'));
-        }
+    workbenchSessions
+      .createSession({
+        text: intent.prompt.trim(),
+        skill,
+        materials: intent.materials,
+        courseRefs: intent.courseRefs,
+      })
+      .then((sessionId) => {
         try {
           window.sessionStorage.removeItem(LEGACY_LAUNCH_HANDOFF_KEY);
         } catch {
           // The session exists; a denied cleanup does not invalidate it.
         }
-        router.replace(workspaceHref({ sessionId: session.id, courseId: null }));
+        router.replace(workspaceHref({ sessionId, courseId: null }));
       })
       .catch((cause: unknown) => {
-        if (
-          skill &&
-          cause instanceof WorkbenchApiError &&
-          cause.status === 400 &&
-          /unknown skill/i.test(cause.message)
-        ) {
+        if (skill && isUnknownSkill(cause)) {
           toast.error(t('workbench.launch.unknownSkill'));
           setSkillOverride(null);
           setAttempt((current) => current + 1);
           return;
         }
-        setError(cause instanceof Error ? cause.message : t('workbench.launch.createFailed'));
+        setError({
+          text: commandFailureText(cause, t, 'workbench.launch.createFailed'),
+          code: commandFailureCode(cause),
+        });
       });
   }, [attempt, intent, router, skill, t]);
 
   if (error) {
+    const retry = () => {
+      setError(null);
+      setAttempt((current) => current + 1);
+    };
     return (
       <main className="flex min-h-screen w-full flex-col items-center justify-center gap-4 bg-background px-6 text-center">
-        <p className="text-sm text-destructive">{error}</p>
+        <p className="text-sm text-destructive">{error.text}</p>
+        <ErrorAction code={error.code} onRetry={retry} />
         <button
           type="button"
           className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-          onClick={() => {
-            setError(null);
-            setAttempt((current) => current + 1);
-          }}
+          onClick={retry}
         >
           {t('common.retry')}
         </button>

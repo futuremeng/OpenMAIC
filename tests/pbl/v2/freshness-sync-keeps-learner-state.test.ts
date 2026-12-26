@@ -26,11 +26,7 @@ vi.mock('@/lib/store/settings', () => ({
   },
 }));
 
-import {
-  configureDocumentStorage,
-  getDocumentStore,
-  resetDocumentStorageForTests,
-} from '@/lib/document-store/store';
+import { configureDocumentStorage, resetDocumentStorageForTests } from '@/lib/document-store/store';
 import type { AppStage } from '@/lib/document-store/persistence-types';
 import { preparePBLScenesForDocumentPersistence } from '@/lib/pbl/v2/runtime/document-persistence';
 import { stripToDesignTemplate } from '@/lib/pbl/v2/runtime/learner-state';
@@ -38,8 +34,16 @@ import type { PBLProjectV2 } from '@/lib/pbl/v2/types';
 import { configureRuntimeStorage, resetRuntimeStorageForTests } from '@/lib/runtime/config';
 import { flushStageSave, useStageStore } from '@/lib/store/stage';
 import type { AppScene, Scene, Stage } from '@/lib/types/stage';
+import type { EditCourseBody } from '@/runtime/contract/generated/sdk';
 import { useStageFreshnessSync } from '@/lib/workbench/use-workbench-session';
 import { inMemoryDocumentStore } from '@/tests/helpers/in-memory-document-store';
+import {
+  announceCourse,
+  isScenesRead,
+  isSnapshotRead,
+  scenesBody,
+  snapshotBody,
+} from '../../helpers/course-notifications';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -153,17 +157,17 @@ class MockEventSource {
   static instances: MockEventSource[] = [];
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
-  readonly listeners = new Map<string, (() => void)[]>();
+  readonly listeners = new Map<string, ((event: { data?: string }) => void)[]>();
   constructor(_url: string) {
     MockEventSource.instances.push(this);
   }
-  addEventListener(type: string, fn: () => void) {
+  addEventListener(type: string, fn: (event: { data?: string }) => void) {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
   }
   removeEventListener() {}
   close() {}
   emitFreshness() {
-    for (const fn of this.listeners.get('stage_freshness') ?? []) fn();
+    announceCourse(this, 0, STAGE);
   }
 }
 
@@ -209,8 +213,8 @@ beforeEach(async () => {
   localStorage.clear();
   resetDocumentStorageForTests();
   resetRuntimeStorageForTests();
-  configureDocumentStorage({ store: inMemoryDocumentStore('pbl-sync-documents') });
-  documents = getDocumentStore();
+  documents = inMemoryDocumentStore('pbl-sync-documents');
+  configureDocumentStorage({ store: documents });
   runtimeStore = new BrowserRuntimeStore({
     indexedDB: new IDBFactory(),
     dbName: 'pbl-sync-runtime',
@@ -228,22 +232,30 @@ beforeEach(async () => {
 
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes('/manifest')) {
+      if (url.endsWith(`/courses/${STAGE}/edit`)) {
+        const edit = JSON.parse(String(init?.body)) as EditCourseBody;
+        for (const { content } of edit.scenes ?? []) {
+          await documents.putScene(STAGE, content as unknown as AppScene);
+        }
+        for (const id of edit.removed ?? []) await documents.deleteScene(STAGE, id);
+        return Response.json({ seq: 2 });
+      }
+      if (isSnapshotRead(url)) {
         manifestReads += 1;
         const doc = await documents.loadDocument(STAGE);
         const body = {
           rev: sceneRev,
           scenes: doc!.scenes.map((scene) => ({ id: scene.id, order: scene.order, rev: sceneRev })),
         };
-        return { ok: true, status: 200, json: async () => body };
+        return { ok: true, status: 200, json: async () => snapshotBody(body, { id: STAGE }) };
       }
-      if (url.includes('/scenes?')) {
+      if (isScenesRead(url)) {
         const ids = new URL(url, 'http://test').searchParams.get('ids')!.split(',');
         const doc = await documents.loadDocument(STAGE);
         const scenes = doc!.scenes.filter((scene) => ids.includes(scene.id));
-        return { ok: true, status: 200, json: async () => ({ scenes }) };
+        return { ok: true, status: 200, json: async () => scenesBody(scenes) };
       }
       return { ok: false, status: 404, json: async () => ({}) };
     }),
@@ -272,7 +284,7 @@ describe('a freshness sync over a PBL v2 scene', () => {
     expect(shownProject().milestones[0]!.microtasks[0]!.status).toBe('completed');
   });
 
-  it('keeps the learner work through a whole-document save and a reload', async () => {
+  it('keeps the learner work through a save that removes a page and a reload', async () => {
     await openAndSync();
 
     useStageStore.getState().deleteScene('slide');

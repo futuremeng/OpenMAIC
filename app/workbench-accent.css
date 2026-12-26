@@ -1,0 +1,24 @@
+/* Shared product accent roles. Keep these on the root so classroom and
+   workbench surfaces can be themed even when rendered in separate portals.
+
+   武大 VI 叠在母仓的新 token 结构上：母仓每个值都落在 Tailwind 色阶的
+   violet 步位上，这里按同一步位换成 globals.css @theme 的珞珈色系——
+   #7c3aed 600→#17604a、#6d28d9 700→#115740、#8b5cf6 500→#237458、
+   #ddd6ff 200→#b0d3c3、#a78bfa 400→#4a9679；柔底 #f3efff 与 fork 的
+   字面量决策保持一致不动。 */
+:root {
+  --om-accent: #17604a;
+  --om-accent-solid: #17604a;
+  --om-accent-solid-hover: #115740;
+  --om-accent-soft: #f3efff;
+  --om-accent-border: #b0d3c3;
+  --om-accent-border-hover: #7fb79e;
+  --om-accent-ink: #115740;
+  --om-accent-2: #237458;
+}
+.dark {
+  --om-accent: #4a9679;
+  --om-accent-soft: color-mix(in srgb, var(--om-accent-2) 20%, transparent);
+  --om-accent-border: color-mix(in srgb, var(--om-accent) 28%, transparent);
+  --om-accent-ink: color-mix(in srgb, var(--om-accent) 67%, white);
+}

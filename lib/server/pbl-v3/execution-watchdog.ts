@@ -1,4 +1,5 @@
 import 'server-only';
+import { isDatabaseConnectionError } from '@/lib/persistence/database-connection';
 import { LearningStore } from './store';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import { fenceOwnerWrite, forwardOwnerWrite } from '@/lib/persistence/owner-merges';
@@ -146,19 +147,8 @@ export async function expireStalledTeachingTurns(): Promise<void> {
           [candidate.id, status, status === 'failed' ? error : null],
         );
         await db.query('DELETE FROM sandbox_session_grants WHERE session_id=$1', [candidate.id]);
-        const agents = store.agentStore(db);
-        await agents.append(
-          {
-            type: 'session_status',
-            sessionId: candidate.id,
-            ts: Date.now(),
-            status,
-            attempt: session.attempt,
-          },
-          db,
-        );
         if (!recorded)
-          await agents.appendControlEvent(candidate.id, {
+          await store.agentStore(db).appendControlEvent(candidate.id, {
             ts: Date.now(),
             type: 'session_end',
             data: {
@@ -190,7 +180,10 @@ export function startTeachingExecutionWatchdog(
     pending: Promise<void> | undefined;
   const runNow = async () => {
     if (stopped || pending) return;
-    pending = run().catch(() => console.warn('[pbl-execution] Watchdog unavailable; retrying.'));
+    pending = run().catch((error) => {
+      if (isDatabaseConnectionError(error)) return;
+      console.warn('[pbl-execution] Watchdog unavailable; retrying.');
+    });
     try {
       await pending;
     } finally {

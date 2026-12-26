@@ -159,7 +159,7 @@ describe('Token Plan → connecting applies the plan’s recommended configurati
           'course.content.interactive': 'tokendance:cogevol-interactive-0828',
           agent: 'tokendance:deepseek-v4.1-flash',
           tts: 'tokendance:minimax-speech-2.8-turbo',
-          image: 'tokendance:seedream-5.0-lite',
+          image: 'tokendance:seedream-5.0-flash',
           video: 'tokendance:minimax-h3',
           webSearch: 'tokendance',
         },
@@ -213,7 +213,7 @@ describe('Token Plan → connecting applies the plan’s recommended configurati
     expect(set).not.toHaveProperty('course.content.slide');
     expect(set).toMatchObject({
       'course.content.interactive': 'tokendance:cogevol-interactive-0828',
-      image: 'tokendance:seedream-5.0-lite',
+      image: 'tokendance:seedream-5.0-flash',
     });
     expect(panel.config()?.slots).toMatchObject({
       llm: 'ds:deepseek-v4-pro',
@@ -332,6 +332,7 @@ describe('Token Plan → mainland and international sides', () => {
   it('opens on the mainland side in Simplified Chinese and switches sides', () => {
     mountPanel(null);
     expect(planNames()).toEqual([
+      'Olive',
       'TokenDance',
       'MiniMax',
       'Seed',
@@ -418,7 +419,7 @@ it("asks the plan's quota again after a new key is saved for it", async () => {
   i18n.locale = 'en-US';
   const fetchMock = vi.fn(
     async (_url: RequestInfo | URL) =>
-      new Response(JSON.stringify({ quota: { status: 'unavailable' } }), { status: 200 }),
+      new Response(JSON.stringify({ status: 'unavailable' }), { status: 200 }),
   );
   vi.stubGlobal('fetch', fetchMock);
   try {
@@ -437,8 +438,7 @@ it("asks the plan's quota again after a new key is saved for it", async () => {
     mountPanel(connected);
     await flush();
     const quotaCalls = (id: string) =>
-      fetchMock.mock.calls.filter(([url]) => String(url).endsWith(`plan-status?provider=${id}`))
-        .length;
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith(`/providers/${id}/quota`)).length;
     const before = quotaCalls('minimax-intl');
     const kimiBefore = quotaCalls('kimi-intl');
     expect(kimiBefore).toBeGreaterThan(0);
@@ -473,7 +473,7 @@ describe('the plan page tells a tier without a capability from one switched off'
     i18n.locale = 'en-US';
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response(JSON.stringify({ quota: { status: 'unavailable' } }))),
+      vi.fn(async () => new Response(JSON.stringify({ status: 'unavailable' }))),
     );
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -564,17 +564,15 @@ describe('the plan page tells a tier without a capability from one switched off'
         String(url).includes('minimax-intl')
           ? new Response(
               JSON.stringify({
-                quota: {
-                  status: 'available',
-                  balances: [],
-                  windows: [
-                    { period: 'hours', hours: 5, remainingPercent: 91 },
-                    { period: 'week', remainingPercent: 97 },
-                  ],
-                },
+                status: 'available',
+                balances: [],
+                windows: [
+                  { period: 'hours', hours: 5, remainingPercent: 91 },
+                  { period: 'week', remainingPercent: 97 },
+                ],
               }),
             )
-          : new Response(JSON.stringify({ quota: { status: 'unavailable' } })),
+          : new Response(JSON.stringify({ status: 'unavailable' })),
       ),
     );
     let config = await applyModelSettingsChange(null, {
@@ -608,14 +606,12 @@ describe('the plan page tells a tier without a capability from one switched off'
         async () =>
           new Response(
             JSON.stringify({
-              quota: {
-                status: 'available',
-                balances: [],
-                windows: [
-                  { period: 'hours', hours: 5, remainingPercent: 0.4 },
-                  { period: 'month', remainingPercent: 0 },
-                ],
-              },
+              status: 'available',
+              balances: [],
+              windows: [
+                { period: 'hours', hours: 5, remainingPercent: 0.4 },
+                { period: 'month', remainingPercent: 0 },
+              ],
             }),
           ),
       ),
@@ -644,14 +640,12 @@ describe('the plan page tells a tier without a capability from one switched off'
         async () =>
           new Response(
             JSON.stringify({
-              quota: {
-                status: 'available',
-                windows: [],
-                balances: [
-                  { currency: 'USD', amount: '0.00' },
-                  { currency: 'CNY', amount: '1.00' },
-                ],
-              },
+              status: 'available',
+              windows: [],
+              balances: [
+                { currency: 'USD', amount: '0.00' },
+                { currency: 'CNY', amount: '1.00' },
+              ],
             }),
           ),
       ),

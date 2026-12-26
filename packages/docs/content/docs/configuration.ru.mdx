@@ -11,7 +11,7 @@ description: Модели и провайдеры (openmaic.yml и настро�
 | Настройки моделей в веб-приложении | Пользователи рабочего пространства | Их собственные провайдеры и назначения для всех слотов, которые `openmaic.yml` не закрепляет; хранятся в базе данных | Сразу |
 | Переменные окружения (`.env.local`, секрет контейнера) | Администратор | Секреты, на которые ссылается `openmaic.yml`, и все остальные серверные опции | При запуске |
 
-`DATABASE_URL` is required; other environment variables are optional (see [Deployment](./deployment.mdx)). Providers that use server credentials for model selection also need authorized model lists, as described below. See [`.env.example`](https://github.com/THU-MAIC/OpenMAIC/blob/main/.env.example) for environment variables, [`openmaic.example.yml`](https://github.com/THU-MAIC/OpenMAIC/blob/main/openmaic.example.yml) for a sample model configuration, and [Supported models](./supported-models.mdx) for preset and model IDs.
+Environment variables are optional on your own computer; a deployment needs `DATABASE_URL` (see [Deployment](./deployment.mdx)). Providers that use server credentials for model selection also need authorized model lists, as described below. See [`.env.example`](https://github.com/THU-MAIC/OpenMAIC/blob/main/.env.example) for environment variables, [`openmaic.example.yml`](https://github.com/THU-MAIC/OpenMAIC/blob/main/openmaic.example.yml) for a sample model configuration, and [Supported models](./supported-models.mdx) for preset and model IDs.
 
 С версии 1.6.0 настройте провайдеров и слоты в настройках моделей или в `openmaic.yml`. [Миграция со старой конфигурации](#миграция-со-старой-конфигурации)
 
@@ -232,7 +232,7 @@ lock: [llm, video]   # эти слоты и все слоты под ними
 
 Настройки моделей в веб-приложении читают и изменяют то же дерево для текущего рабочего пространства:
 
-- **Token Plan**: подключение тарифа добавляет его провайдера с ключом и заполняет ещё не назначенные слоты, которые тариф рекомендует. Отключение удаляет провайдера; слоты, которые его использовали, снова следуют родителям.
+- **Token Plan**: подключение тарифа добавляет его провайдера с ключом и заполняет ещё не назначенные слоты, которые тариф рекомендует. Тариф с аккаунтом, например Olive, подключается входом, а не ключом. Отключение удаляет провайдера; слоты, которые его использовали, снова следуют родителям.
 - **Сервисы моделей**: по вкладке на возможность (языковые модели, изображения, видео, синтез речи, распознавание речи, разбор документов, веб-поиск) со списком сервисов. Провайдеры из `openmaic.yml` показаны только для чтения и без сведений о ключах. Сервис, настроенный рабочим пространством, становится его провайдером: ключ только записывается и отображается лишь маской вида `…abcd`, собственный адрес возможен только для языковых моделей (Azure Speech использует официальный адрес своего региона, например `https://<region>.tts.speech.microsoft.com`), а самостоятельно размещённые сервисы и пары ключей настраиваются в `openmaic.yml`. Кнопки проверки проверяют сохранённого провайдера на сервере.
 - **Настройка моделей курса**: основная модель — это слот `llm`, каждый этап конвейера — свой слот (следовать основной модели значит не иметь своего назначения); переключатели изображений, видео, речи, поиска и расшифровки ставят слот в `null`. Закреплённый слот — одна строка только для чтения, а слот со значением сервера по умолчанию после изменения пользователем предлагает **Сбросить к значению сервера по умолчанию**.
 
@@ -279,19 +279,12 @@ OPENMAIC_CONFIG=/etc/openmaic/openmaic.yml   # необязательно: др�
 
 ### API-клиенты и устаревшие поля запросов
 
-Начиная с 1.7.0 перечисленные поля подключения возвращают HTTP 400 с инструкцией по миграции независимо от `allowUserKeys`. Для обычных вызовов используйте слоты, для проверки сохранённого провайдера — `provider`, для предпросмотра — `previewProvider` / `previewModel`. В запросе PDF по-прежнему можно выбрать локальный парсер, например `unpdf`. Настройки рассуждения и источников Baidu в запросе игнорируются.
+Начиная с 1.7.0 перечисленные поля подключения возвращают HTTP 400 с инструкцией по миграции независимо от `allowUserKeys`. Для обычных вызовов используйте слоты, для проверки сохранённого провайдера — `provider`. В запросе PDF по-прежнему можно выбрать локальный парсер, например `unpdf`. Настройки рассуждения и источников Baidu в запросе игнорируются.
 
 | Маршрут | Устаревшие поля |
 | --- | --- |
 | `POST /api/chat/pi` | `model`, `apiKey`, `baseUrl`, `providerType`, `webSearchProviderId`, `webSearchApiKey`, `webSearchBaseUrl`, `webSearchModelId` |
-| `POST /api/verify-model` | `apiKey`, `baseUrl`, `providerType`, `model` (без сохранённого провайдера) |
-| `POST /api/generate/tts` | `ttsProviderId`, `ttsApiKey`, `ttsBaseUrl`, `ttsModelId` |
-| `POST /api/generate/voice` | `providerId`, `ttsApiKey`, `ttsBaseUrl`, `ttsModelId` |
-| `POST /api/transcription` | `providerId`, `modelId`, `apiKey`, `baseUrl` |
 | `POST /api/parse-pdf` | `apiKey`, `baseUrl`, `providerId` (только удалённый) |
-| `POST /api/verify-pdf-provider` | `providerId`, `apiKey`, `baseUrl`, `accessKeyId`, `accessKeySecret` |
-| `POST /api/provider/probe-models` | `baseUrl`, `apiKey`, `modelsUrl` |
-| `POST /api/azure-voices` | весь эндпоинт POST |
 
 Запросам на генерацию больше не нужно передавать ключи или выбор модели: безбраузерные вызовы API, например `/api/generate-classroom`, разрешаются через те же слоты, что и веб-приложение, для рабочего пространства вызывающего.
 
@@ -509,9 +502,6 @@ NEXT_PUBLIC_SHOW_VOCATIONAL_TEST_UI=true
 # Включение видеоэкспорта
 NEXT_PUBLIC_ENABLE_VIDEO_EXPORT=true
 
-# Экспериментальный импорт PPTX
-NEXT_PUBLIC_ENABLE_PPTX_IMPORT=true
-
 # Сайт документации, открываемый из меню аккаунта (по умолчанию /docs на том же домене)
 NEXT_PUBLIC_DOCS_URL=https://docs.example.com
 ```
@@ -520,7 +510,7 @@ NEXT_PUBLIC_DOCS_URL=https://docs.example.com
 
 Прежний чат класса на director-graph удалён, и `NEXT_PUBLIC_PI_CHAT_ENABLED` больше не выбирает путь чата. Удалите эту переменную из конфигурации: production-сборка принимает только отсутствие значения, пустую строку, `true` или `1` (точное совпадение) и при любом другом значении завершается ошибкой с инструкцией по переходу. В Docker Compose `env_file` сервиса (`.env.local`) передаёт значения времени выполнения, а не аргументы сборки.
 
-Импорт PPTX пока экспериментален, результаты парсинга не интегрированы полностью в поток данных классов. Все `NEXT_PUBLIC_*` — флаги сборки, в Docker их нужно передавать как build args, нельзя просто задавать в runtime env vars.
+Все `NEXT_PUBLIC_*` — флаги сборки, в Docker их нужно передавать как build args, нельзя просто задавать в runtime env vars.
 
 ## Другие серверные опции
 

@@ -15,6 +15,7 @@ import { Sparkles, AlertCircle, ArrowLeft, Bot, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { OutlinesEditor } from '@/components/generation/outlines-editor';
+import { TechnicalDetails } from '@/components/technical-details';
 import { cn } from '@/lib/utils';
 import { useSettingsStore } from '@/lib/store/settings';
 import { useI18n } from '@/lib/hooks/use-i18n';
@@ -22,9 +23,14 @@ import { useModelCapabilities } from '@/lib/model-settings/use-model-settings';
 import type { SceneOutline } from '@/lib/types/generation';
 import { AgentRevealModal } from '@/components/agent/agent-reveal-modal';
 import { createLogger } from '@/lib/logger';
-import { RunApiError, runApiErrorText } from '@/lib/generation-run-client/api';
+import { errorText } from '@/lib/i18n/error-text';
+import { RunApiError, runErrorText } from '@/lib/generation-run-client/api';
 import { toast } from 'sonner';
-import { runFailureText, translateFailureText } from '@/lib/generation-run-client/failure-message';
+import {
+  isNarrationFailureStep,
+  runFailureText,
+  translateFailureText,
+} from '@/lib/generation-run-client/failure-message';
 import { confirmOutline, holdOutline, retryPausedRun } from '@/lib/generation-run-client/commands';
 import { nextPreviewPhase, type PreviewPhase } from '@/lib/generation-run-client/outline-review';
 import { previewStepIds, previewStepIndex } from '@/lib/generation-run-client/preview-steps';
@@ -57,11 +63,18 @@ function writeReviewIntent(runId: string, intent: boolean): void {
   }
 }
 
+/** A failure on the page: its sentence, and what is under its technical details. */
+interface ShownFailure {
+  text: string;
+  code?: string;
+  message?: string;
+}
+
 function GenerationPreviewContent() {
   const router = useRouter();
   const { t } = useI18n();
   const runId = useSearchParams().get('run');
-  const { view, status, caughtUp, refresh } = useGenerationRun(runId);
+  const { view, status, refusalCode, caughtUp, refresh } = useGenerationRun(runId);
   const capabilities = useModelCapabilities();
 
   // Sticky: true once the learner opens the review of a run that waits for
@@ -72,7 +85,7 @@ function GenerationPreviewContent() {
   const [phase, setPhase] = useState<PreviewPhase>('progress');
   const [editedOutlines, setEditedOutlines] = useState<SceneOutline[] | null>(null);
   const [isConfirmingOutlines, setIsConfirmingOutlines] = useState(false);
-  const [commandError, setCommandError] = useState<string | null>(null);
+  const [commandError, setCommandError] = useState<ShownFailure | null>(null);
   // This page's confirmation lost to one made elsewhere: its edits stay shown.
   const [confirmConflict, setConfirmConflict] = useState(false);
   // The seq of a step Retry: the run shows as retrying until a step starts after it.
@@ -113,6 +126,13 @@ function GenerationPreviewContent() {
   // The run confirms its own outline at its deadline unless the learner holds it.
   const outlineCountdown = view?.input.outlineReview === 'countdown';
 
+  const commandFailure = (error: unknown, fallbackKey: string): ShownFailure => ({
+    text: runErrorText(error, t, fallbackKey),
+    ...(error instanceof RunApiError
+      ? { code: error.errorCode ?? `HTTP_${error.status}`, message: error.serverMessage }
+      : { message: error instanceof Error ? error.message : String(error) }),
+  });
+
   const sendConfirm = async (edits: SceneOutline[] | null) => {
     if (!view?.outline) return;
     setIsConfirmingOutlines(true);
@@ -131,13 +151,11 @@ function GenerationPreviewContent() {
         if (edits) {
           setConfirmConflict(true);
           setPhase('review');
-          setCommandError(t('generation.outlineConfirmedElsewhere'));
+          setCommandError({ text: t('generation.outlineConfirmedElsewhere') });
         }
         await refresh();
-      } else if (error instanceof RunApiError) {
-        setCommandError(runApiErrorText(error, t));
       } else {
-        setCommandError(error instanceof Error ? error.message : String(error));
+        setCommandError(commandFailure(error, 'generation.outlineGenerateFailed'));
       }
     } finally {
       setIsConfirmingOutlines(false);
@@ -199,10 +217,8 @@ function GenerationPreviewContent() {
         // Retried (or changed) elsewhere.
         toast.info(t('generation.runChangedElsewhere'));
         await refresh();
-      } else if (error instanceof RunApiError) {
-        setCommandError(runApiErrorText(error, t));
       } else {
-        setCommandError(error instanceof Error ? error.message : String(error));
+        setCommandError(commandFailure(error, 'generation.sceneGenerateFailed'));
       }
     } finally {
       setIsRetrying(false);
@@ -230,12 +246,10 @@ function GenerationPreviewContent() {
         // its button follows the run.
         setConfirmConflict(true);
         setPhase('review');
-        setCommandError(t('generation.outlineAlreadyContinued'));
+        setCommandError({ text: t('generation.outlineAlreadyContinued') });
         await refresh();
-      } else if (error instanceof RunApiError) {
-        setCommandError(runApiErrorText(error, t));
       } else {
-        setCommandError(error instanceof Error ? error.message : String(error));
+        setCommandError(commandFailure(error, 'generation.outlineGenerateFailed'));
       }
     });
   };
@@ -268,15 +282,26 @@ function GenerationPreviewContent() {
     void sendConfirm(editedOutlines);
   };
 
-  // The run cannot be read now; the page keeps trying.
-  if (status === 'error' && runId) {
+  const signedOut: ShownFailure | null =
+    status === 'signed-out'
+      ? { text: errorText(t, refusalCode, 'generation.runLoadFailed') }
+      : null;
+
+  // The run cannot be read now; the page keeps trying, unless the sign-in has ended.
+  if (runId && (status === 'error' || (signedOut && !view))) {
     return (
       <div className="min-h-[100dvh] w-full bg-gradient-to-b from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900 flex items-center justify-center p-4">
         <Card className="p-8 max-w-md w-full">
           <div className="text-center space-y-4">
-            <div className="size-8 border-2 border-muted-foreground border-t-transparent rounded-full animate-spin mx-auto" />
+            {signedOut ? (
+              <AlertCircle className="size-12 text-muted-foreground mx-auto" />
+            ) : (
+              <div className="size-8 border-2 border-muted-foreground border-t-transparent rounded-full animate-spin mx-auto" />
+            )}
             <h2 className="text-xl font-semibold">{t('generation.runLoadFailed')}</h2>
-            <p className="text-sm text-muted-foreground">{t('generation.runLoadRetrying')}</p>
+            <p className="text-sm text-muted-foreground">
+              {signedOut?.text ?? t('generation.runLoadRetrying')}
+            </p>
             <Button variant="outline" onClick={() => router.push('/')} className="w-full">
               <ArrowLeft className="size-4 mr-2" />
               {t('generation.backToHome')}
@@ -320,12 +345,27 @@ function GenerationPreviewContent() {
   const isReviewingOutlines = phase === 'review';
   // The run confirms its outline itself unless the learner opens the review.
   const isOutlineReady = phase === 'outline-ready';
-  const error =
-    commandError ??
-    (view.state === 'paused' && view.error
-      ? translateFailureText(runFailureText(view.error), t)
-      : null);
   const paused = view.state === 'paused';
+  const failureText = paused && view.error ? runFailureText(view.error) : null;
+  const failure: ShownFailure | null =
+    signedOut ??
+    commandError ??
+    (failureText && view.error
+      ? {
+          text: translateFailureText(failureText, t, view.error.errorCode),
+          code: view.error.errorCode,
+          message: view.error.message,
+        }
+      : null);
+  const error = failure?.text;
+  const pausedAtNarration = paused && isNarrationFailureStep(view.error?.step);
+  const errorHeading = signedOut
+    ? t('generation.runLoadFailed')
+    : pausedAtNarration &&
+        !commandError &&
+        !(failureText && 'key' in failureText && failureText.key === 'generation.speechFailed')
+      ? t('generation.speechFailed')
+      : t('generation.generationFailed');
   const statusMessage = view.outlineRetrying
     ? t('generation.outlineRetrying')
     : retryQueued
@@ -397,6 +437,7 @@ function GenerationPreviewContent() {
             {error && (
               <div className="mx-auto max-w-2xl rounded-md border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-300">
                 {error}
+                <TechnicalDetails code={failure?.code} message={failure?.message} />
               </div>
             )}
 
@@ -515,11 +556,16 @@ function GenerationPreviewContent() {
                     className="space-y-2"
                   >
                     <h2 className="text-2xl font-bold tracking-tight">
-                      {error ? t('generation.generationFailed') : t(activeStep.title)}
+                      {error ? errorHeading : t(activeStep.title)}
                     </h2>
                     <p className="text-muted-foreground text-base">
                       {error ? error : statusMessage || t(activeStep.description)}
                     </p>
+                    <TechnicalDetails
+                      code={failure?.code}
+                      message={failure?.message}
+                      onRetry={paused ? handleRetry : undefined}
+                    />
                   </motion.div>
                 </AnimatePresence>
               </div>
@@ -536,7 +582,7 @@ function GenerationPreviewContent() {
                 animate={{ opacity: 1, y: 0 }}
                 className="flex w-full max-w-sm gap-3"
               >
-                {paused && (
+                {paused && !signedOut && (
                   <Button
                     size="lg"
                     className="h-12 flex-1"
@@ -549,7 +595,9 @@ function GenerationPreviewContent() {
                   </Button>
                 )}
                 <Button size="lg" variant="outline" className="h-12 flex-1" onClick={goBackToHome}>
-                  {paused ? t('generation.backToHome') : t('generation.goBackAndRetry')}
+                  {paused || signedOut
+                    ? t('generation.backToHome')
+                    : t('generation.goBackAndRetry')}
                 </Button>
               </motion.div>
             ) : !isOutlineReady ? (

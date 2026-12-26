@@ -1,4 +1,5 @@
 'use client';
+import { newRequestId } from '@/lib/sandbox/request-id';
 import { readPblJson } from '@/lib/pbl/v3/response';
 import type { CodePointer } from '@/lib/pbl/v3/conversation';
 import type { FileReference, FileChangeRange } from '@/lib/pbl/v3/file-reference';
@@ -33,14 +34,14 @@ import type { LearningView } from '@/lib/pbl/v3/types';
 import type { LearningWorkbench } from '@/lib/pbl/v3/workbench';
 import { ProjectTerminal } from '@/components/sandbox/project-terminal';
 import { sandboxErrorMessage } from '@/lib/sandbox/error-message';
-import { SandboxRequestError } from '@/components/sandbox/client';
+import { rethrowConnectionLoss, SandboxRequestError } from '@/components/sandbox/client';
 import { learningWorkbenchFeatures } from '@/lib/pbl/v3/presentation';
 
 export async function workbenchRequest<T>(url: string, body?: unknown): Promise<T> {
   const response = await fetch(url, {
     headers: { 'content-type': 'application/json', 'x-openmaic-sandbox': '1' },
     ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
-  });
+  }).catch(rethrowConnectionLoss);
   const data = await readPblJson(response);
   if (!response.ok)
     throw new SandboxRequestError(
@@ -276,7 +277,7 @@ export function LearningWorkbenchPanel({
       const result = await workbenchRequest<unknown>('/api/pbl/v3/workspace', {
         studyId: selected.id,
         command: {
-          id: crypto.randomUUID(),
+          id: newRequestId(),
           revision: selected.revision,
           environmentId: selected.environmentId,
           epoch: work?.epoch,
@@ -317,7 +318,7 @@ export function LearningWorkbenchPanel({
         return workbenchRequest('/api/pbl/v3/workspace', {
           studyId: latest.id,
           command: {
-            id: crypto.randomUUID(),
+            id: newRequestId(),
             revision: latest.revision,
             environmentId: latest.environmentId,
             action: 'input',
@@ -588,7 +589,7 @@ export function LearningWorkbenchPanel({
                             onClick: () =>
                               void navigator.clipboard
                                 .writeText(buffer?.text ?? '')
-                                .catch((error) => setError((error as Error).message)),
+                                .catch(() => setError(t('whiteboard.copyError'))),
                           }}
                         >
                           {t('pblV3.ide.recoveryConflict')}

@@ -2,18 +2,17 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import '@xterm/xterm/css/xterm.css';
-import { sandboxApi, sandboxBase } from './client';
 import { createTerminalInput } from './terminal-input';
 
 /** Closing this view only detaches the stream. The explicit close action ends the shell. */
 export function ProjectTerminal({
   environmentId,
   terminalId,
-  transport: customTransport,
+  transport: connection,
 }: {
   environmentId: string;
   terminalId: string;
-  transport?: {
+  transport: {
     send: (
       body: { action: 'input'; data: string } | { action: 'resize'; cols: number; rows: number },
     ) => Promise<unknown>;
@@ -43,11 +42,7 @@ export function ProjectTerminal({
       term.loadAddon(fit);
       term.open(element.current);
       fit.fit();
-      const transport = createTerminalInput(
-        customTransport?.send ??
-          ((body) => sandboxApi(`/${environmentId}/terminals/${terminalId}`, 'POST', body)),
-        setError,
-      );
+      const transport = createTerminalInput(connection.send, setError);
       const input = term.onData(transport.input);
       let resizeTimer: ReturnType<typeof setTimeout>;
       const observer = new ResizeObserver(() => {
@@ -66,15 +61,14 @@ export function ProjectTerminal({
         term.dispose();
       };
       term.writeln(t('sandbox.connecting'));
-      const response = await fetch(
-        customTransport?.eventsUrl ??
-          `${sandboxBase}/${environmentId}/terminals/${terminalId}/events`,
-        {
-          headers: { 'X-OpenMAIC-Sandbox': '1' },
-          signal: controller.signal,
-        },
-      );
-      if (!response.ok || !response.body) throw new Error(t('sandbox.terminalConnectFailed'));
+      const response = await fetch(connection.eventsUrl, {
+        headers: { 'X-OpenMAIC-Sandbox': '1' },
+        signal: controller.signal,
+      });
+      if (!response.ok || !response.body) {
+        if (!controller.signal.aborted) setError(t('sandbox.terminalConnectFailed'));
+        return;
+      }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let pending = '';
@@ -83,7 +77,10 @@ export function ProjectTerminal({
           const { done, value } = await reader.read();
           if (done) break;
           pending += decoder.decode(value, { stream: true });
-          if (pending.length > 1024 * 1024) throw new Error(t('sandbox.terminalBufferLimit'));
+          if (pending.length > 1024 * 1024) {
+            setError(t('sandbox.terminalBufferLimit'));
+            return;
+          }
           let end;
           while ((end = pending.indexOf('\n\n')) >= 0) {
             const packet = pending.slice(0, end);
@@ -103,14 +100,15 @@ export function ProjectTerminal({
         reader.releaseLock();
       }
     })().catch((e) => {
-      if (!controller.signal.aborted)
-        setError(e instanceof Error ? e.message : t('sandbox.terminalDisconnected'));
+      if (controller.signal.aborted) return;
+      console.warn('Terminal disconnected:', e);
+      setError(t('sandbox.terminalDisconnected'));
     });
     return () => {
       controller.abort();
       dispose();
     };
-  }, [environmentId, terminalId, attempt, t, customTransport]);
+  }, [environmentId, terminalId, attempt, t, connection]);
   return (
     <div className="space-y-2">
       <div ref={element} className="h-80 min-w-0 bg-black p-2" />

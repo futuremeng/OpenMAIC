@@ -12,12 +12,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/hooks/use-i18n', () => ({
   useI18n: () => ({ locale: 'en-US', t: (key: string) => key }),
 }));
+const library = vi.hoisted(() => ({ changed: (_id: string): void => undefined }));
+vi.mock('@/lib/owner-notifications-client', () => ({
+  watchOwnerNotifications: (listen: {
+    onCaughtUp: () => void;
+    onChange: (resource: object) => void;
+  }) => {
+    queueMicrotask(listen.onCaughtUp);
+    library.changed = (id) => listen.onChange({ type: 'material', id });
+    return { live: () => true, close: () => undefined };
+  },
+}));
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/workbench/material-upload', () => ({ uploadMaterialFile: upload }));
 
 import { useComposerFileDrop } from '@/components/workbench/composer-attachments';
 import {
   useComposerMaterials,
   type ComposerMaterials,
 } from '@/components/workbench/compose-extras';
+import { refusedUpload, storedMaterial } from './_material-upload';
+import { RuntimeApiError } from '@/runtime/contract/generated/sdk';
 import { ImagePreviewDialog } from '@/components/workbench/image-preview-dialog';
 
 let root: Root | undefined;
@@ -144,25 +159,21 @@ describe('the drop highlight', () => {
 });
 
 describe('local previews', () => {
-  const staged = (id: string) =>
-    Response.json(
-      { materialId: id, originalName: `${id}.png`, bytes: 3, mime: 'image/png' },
-      { status: 201 },
-    );
-  let answer: () => Promise<Response>;
   let urls = 0;
+  let processing = '';
 
   beforeEach(() => {
     urls = 0;
+    processing = 'running';
     URL.createObjectURL = vi.fn(() => `blob:preview-${++urls}`);
     URL.revokeObjectURL = vi.fn();
-    vi.stubGlobal('XMLHttpRequest', undefined);
+    upload.mockReset();
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
         if (url === '/api/agent/runtime') return Response.json({ enabled: true });
-        if (url === '/api/materials?scope=library' && init?.method === 'POST') return answer();
+        if (url === '/api/v1/materials/photo/snapshot') return Response.json({ processing });
         return new Response('not found', { status: 404 });
       }),
     );
@@ -185,19 +196,14 @@ describe('local previews', () => {
   }
   const image = () => new File(['png'], 'shot.png', { type: 'image/png' });
 
-  it('polls hidden drafts and keeps previews and notices with their owner', async () => {
+  it('follows hidden drafts and keeps previews and notices with their owner', async () => {
     const sink = await mountHook();
     const a = {};
     const b = {};
     await sink.show(a);
-    answer = async () =>
-      Response.json({
-        materialId: 'photo',
-        originalName: 'shot.png',
-        bytes: 3,
-        mime: 'image/png',
-        extraction: { status: 'running' },
-      });
+    upload.mockResolvedValue(
+      storedMaterial('photo', 'shot.png', { mimeType: 'image/png', processing: 'running' }),
+    );
     await act(async () => sink.current!.addFiles([image()]));
     await until(() => expect(sink.current!.materials[0]?.extractionStatus).toBe('running'));
     await act(async () => sink.current!.addFiles(Array(100).fill(image())));
@@ -206,15 +212,8 @@ describe('local previews', () => {
     expect(sink.current!.attachments).toEqual([]);
     expect(sink.current!.notice).toBeNull();
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
-    vi.mocked(fetch).mockResolvedValueOnce(
-      Response.json({ material: { extraction: { status: 'done' } } }),
-    );
-    await act(async () => {
-      await vi.waitFor(
-        () => expect(fetch).toHaveBeenCalledWith('/api/materials/photo', expect.anything()),
-        { timeout: 3000 },
-      );
-    });
+    processing = 'done';
+    await act(async () => library.changed('photo'));
     expect(sink.current!.attachments).toEqual([]);
     await sink.show(a);
     expect(sink.current!.extraction.photo.status).toBe('done');
@@ -228,14 +227,16 @@ describe('local previews', () => {
     const sink = await mountHook();
     const a = {};
     await sink.show(a);
-    let finish!: (response: Response) => void;
-    answer = () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      });
+    let refuse!: (error: Error) => void;
+    upload.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          refuse = reject;
+        }),
+    );
     await act(async () => sink.current!.addFiles([image()]));
     await sink.show(null);
-    await act(async () => finish(Response.json({ error: 'refused' }, { status: 400 })));
+    await act(async () => refuse(new RuntimeApiError(400, 'REFUSED', 'refused')));
     expect(sink.current!.attachments).toEqual([]);
     await sink.show(a);
     expect(sink.current!.attachments[0].status).toBe('failed');
@@ -247,7 +248,7 @@ describe('local previews', () => {
   });
 
   it('releases it once the message carrying it is sent', async () => {
-    answer = async () => staged('mat_a');
+    upload.mockResolvedValue(storedMaterial('mat_a', 'shot.png', { mimeType: 'image/png' }));
     const sink = await mountHook();
     await act(async () => sink.current!.addFiles([image()]));
     await until(() => expect(sink.current!.materials).toHaveLength(1));
@@ -258,26 +259,69 @@ describe('local previews', () => {
   });
 
   it('releases a failed card on clear, and an uploading one on startOver', async () => {
-    answer = async () => Response.json({ error: 'down' }, { status: 500 });
+    upload.mockImplementation(() => refusedUpload(500));
     const sink = await mountHook();
     await act(async () => sink.current!.addFiles([image()]));
     await until(() => expect(sink.current!.attachments[0]?.status).toBe('failed'));
     await act(async () => sink.current!.clear());
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-1');
 
-    answer = () => new Promise<Response>(() => undefined);
+    upload.mockReturnValue(new Promise(() => undefined));
     await act(async () => sink.current!.addFiles([image()]));
     await act(async () => sink.current!.startOver());
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-2');
   });
 
   it('releases what is still held when the composer goes away', async () => {
-    answer = () => new Promise<Response>(() => undefined);
+    upload.mockReturnValue(new Promise(() => undefined));
     const sink = await mountHook();
     await act(async () => sink.current!.addFiles([image()]));
     await act(async () => root!.unmount());
     root = undefined;
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-1');
+  });
+});
+
+describe('removing an upload on its way', () => {
+  it('cancels that upload and no other', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ enabled: true })),
+    );
+    const signals = new Map<string, AbortSignal>();
+    upload.mockReset().mockImplementation(
+      ({ name }: File, { signal }: { signal: AbortSignal }) =>
+        new Promise((resolve, reject) => {
+          signals.set(name, signal);
+          if (name === 'first.pdf') resolve(storedMaterial('mat_first', name));
+          signal.addEventListener('abort', () => reject(signal.reason));
+        }),
+    );
+    const sink: { current: ComposerMaterials | null } = { current: null };
+    const record = (materials: ComposerMaterials) => {
+      sink.current = materials;
+    };
+    function Harness() {
+      record(useComposerMaterials());
+      return null;
+    }
+    await render(createElement(Harness));
+    await until(() => expect(sink.current?.enabled).toBe(true));
+    const pdf = (name: string) => new File(['pdf'], name, { type: 'application/pdf' });
+    // The uploads of a page run beside each other once a first one succeeded.
+    await act(async () =>
+      sink.current!.addFiles([pdf('first.pdf'), pdf('gone.pdf'), pdf('kept.pdf')]),
+    );
+    await until(() => expect(signals.size).toBe(3));
+
+    const gone = sink.current!.attachments.find((entry) => entry.name === 'gone.pdf')!;
+    await act(async () => sink.current!.removeAttachment(gone.id));
+    expect(signals.get('gone.pdf')!.aborted).toBe(true);
+    expect(signals.get('kept.pdf')!.aborted).toBe(false);
+    expect(sink.current!.attachments.map((entry) => [entry.name, entry.status])).toEqual([
+      ['first.pdf', 'staged'],
+      ['kept.pdf', 'uploading'],
+    ]);
   });
 });
 

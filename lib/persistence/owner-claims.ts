@@ -22,16 +22,19 @@
  *
  * | order | participant       | rows                                                   |
  * |------:|-------------------|--------------------------------------------------------|
- * |   100 | `document-folders`| `document_folders`, `document_stages.folder_id`        |
+ * |   100 | `document-folders`| `document_folders`, `document_stages.folder_id`, the folders' `resource_revisions` |
  * |   200 | `courses`         | `stage_meta` (and the retired `document_stages.owner_id`) |
  * |   300 | `owner-materials` | `material_folders`, `owner_material` (folder conflicts as course folders') |
- * |   400 | `agent-sessions`  | `agent_sessions`, the owner session-event projection   |
+ * |   400 | `agent-sessions`  | `agent_sessions`                                       |
  * |   500 | `user-skills`     | `agent_user_skill`                                     |
  * |   600 | `runtime`         | `runtime_sessions` (records follow their session)      |
  * |   700 | `assets`          | `asset_entries.principal`                              |
  * |   800 | `legacy-import-bindings` | `legacy_import_bindings` (which owner a browser's pre-server data belongs to) |
  * |   900 | `workspace-model-config` | `workspace_model_config` (moved unless the account has its own) |
  * |   950 | `custom-agents`   | `owner_agents` (an id the account already uses keeps the account's) |
+ * |   960 | `plan-account-sign-ins` | `plan_account_sign_ins` (a sign-in under way finishes for the account) |
+ * |   970 | `render-jobs`     | `render_jobs` (a video export under way finishes for the account) |
+ * |   980 | `owner-profiles`  | `owner_profiles` (the profile and the preferences, each moved unless the account has its own) |
  *
  * Why this order. Every core write path takes the identity lock first, so none
  * of them can be holding a row a claim wants while it waits for the claim: for
@@ -43,15 +46,13 @@
  * `document_stages` row), then document rows, then asset entries last, where
  * the collector and the document write lock them too. Folders run before
  * courses because they read ownership before it moves (a course's folder is
- * resolved against the owner that filed it). The package's session merge
- * locks sessions before the projection counters, as an event append does. A
- * host participant that locks core rows should take an order after the core
- * tables it reads; one that touches only its own tables can take any order
- * (1000 and up is left free for hosts). This is what the tests show: no
- * deadlock between a claim and the fenced writers, including a claim parked
- * mid-way; the collector is not fenced, and a pass racing a claim over the
- * same entries can still make PostgreSQL abort one side (answered as a
- * retryable `OWNER_BUSY`).
+ * resolved against the owner that filed it). A host participant that locks
+ * core rows should take an order after the core tables it reads; one that
+ * touches only its own tables can take any order (1000 and up is left free for
+ * hosts). This is what the tests show: no deadlock between a claim and the
+ * fenced writers, including a claim parked mid-way; the collector is not
+ * fenced, and a pass racing a claim over the same entries can still make
+ * PostgreSQL abort one side (answered as a retryable `OWNER_BUSY`).
  *
  * ## Rules
  *
@@ -84,6 +85,7 @@ import { PgRuntimeStore } from '@openmaic/storage/runtime/pg';
 import { PgUserSkillStore } from '@openmaic/storage/skill/pg';
 
 import { APP_RUNTIME_PAYLOAD_VALIDATORS } from '@/lib/runtime/payload-validators';
+import { notifyDurableAgentEvent } from '@/lib/server/agent-runtime/event-notify-bus';
 import { rekeyOwnerAgents } from '@/lib/server/agents/store';
 import type { OwnerAssurance, OwnerPrincipal, SubjectKind } from '@/lib/server/identity/types';
 import { isStorableOwnerId } from '@/lib/server/identity/types';
@@ -94,6 +96,14 @@ import { rekeyLegacyImportBindings } from './legacy-import-bindings';
 import { isLockContention, isOwnerBusyError, lockOwnerIdentities } from './owner-merges';
 import { resolveClaimLockWaitMs } from './owner-lock-waits';
 import { ownerMaterialQuotaLockKey, reassignMaterialFolders } from './owner-materials';
+import { rekeyOwnerProfile } from './owner-profiles';
+import { rekeyPlanAccountSignIns } from './plan-account-sign-ins';
+import { rekeyRenderJobs } from './render-jobs';
+import {
+  bumpResourceRevision,
+  MATERIAL_FOLDER_RESOURCE,
+  readResourceRevisions,
+} from './resource-revisions';
 import { getServerPersistenceProvider, type ServerPersistenceProvider } from './server-provider';
 import { STAGE_META_OWNERSHIP } from './stage-meta-ownership';
 import { rekeyWorkspaceModelConfig } from './workspace-model-config';
@@ -134,6 +144,9 @@ export const CORE_CLAIM_PARTICIPANTS = [
   'legacy-import-bindings',
   'workspace-model-config',
   'custom-agents',
+  'plan-account-sign-ins',
+  'render-jobs',
+  'owner-profiles',
 ] as const;
 
 /**
@@ -216,13 +229,17 @@ function coreParticipants(provider: ServerPersistenceProvider): ClaimParticipant
           'SELECT stage_id FROM stage_meta WHERE owner_id = $1 ORDER BY stage_id FOR UPDATE',
           [from],
         );
-        return (
-          await reassignDocumentFolders(tx, {
-            fromOwnerId: from,
-            toOwnerId: to,
-            documentOwnership: STAGE_META_OWNERSHIP,
-          })
-        ).length;
+        const folders = await reassignDocumentFolders(tx, {
+          fromOwnerId: from,
+          toOwnerId: to,
+          documentOwnership: STAGE_META_OWNERSHIP,
+        });
+        // A folder's sequence number goes on from where it was.
+        const seqs = await readResourceRevisions(tx, from, 'folder');
+        for (const { fromFolderId, toFolderId } of folders) {
+          await bumpResourceRevision(tx, to, 'folder', toFolderId, seqs.get(fromFolderId));
+        }
+        return folders.length;
       },
     },
     {
@@ -269,7 +286,14 @@ function coreParticipants(provider: ServerPersistenceProvider): ClaimParticipant
         // Folders and materials together, folder conflicts resolved the way
         // course folders' are. Reference roots are keyed by material id and
         // do not move; the entries they name move with `assets` below.
-        return (await reassignMaterialFolders(tx, from, to)).materials;
+        const { materials, folders } = await reassignMaterialFolders(tx, from, to);
+        // A folder's sequence number goes on from where it was.
+        const seqs = await readResourceRevisions(tx, from, MATERIAL_FOLDER_RESOURCE);
+        for (const { fromFolderId, toFolderId } of folders) {
+          const above = seqs.get(fromFolderId);
+          await bumpResourceRevision(tx, to, MATERIAL_FOLDER_RESOURCE, toFolderId, above);
+        }
+        return materials;
       },
     },
     {
@@ -280,15 +304,7 @@ function coreParticipants(provider: ServerPersistenceProvider): ClaimParticipant
         if (!(await tableExists(tx, 'agent_sessions'))) return 0;
         const pinned = tx as unknown as AgentSessionQueryable;
         const store = new PgAgentSessionStore(pinned, { withTransaction: (body) => body(pinned) });
-        const moved = await store.mergeOwner(from, to);
-        // Wake both owners' session-list streams: the account's to show what
-        // arrived, the anonymous one's to notice it was retired. Lossy, and
-        // delivered only on commit.
-        const { notifyDurableAgentEvent } =
-          await import('@/lib/server/agent-runtime/event-notify-bus');
-        await notifyDurableAgentEvent(tx, { kind: 'owner', ownerId: to });
-        await notifyDurableAgentEvent(tx, { kind: 'owner', ownerId: from });
-        return moved;
+        return store.mergeOwner(from, to);
       },
     },
     {
@@ -297,7 +313,11 @@ function coreParticipants(provider: ServerPersistenceProvider): ClaimParticipant
       rekey: async (tx, from, to) => {
         if (!(await tableExists(tx, 'agent_user_skill'))) return 0;
         const store = new PgUserSkillStore(tx, { withTransaction: (body) => body(tx) });
-        return (await store.mergeOwner(from, to)).moved;
+        const moved = await store.list(from);
+        const merge = await store.mergeOwner(from, to);
+        const seqs = await readResourceRevisions(tx, from, 'skill');
+        for (const { id } of moved) await bumpResourceRevision(tx, to, 'skill', id, seqs.get(id));
+        return merge.moved;
       },
     },
     {
@@ -344,6 +364,23 @@ function coreParticipants(provider: ServerPersistenceProvider): ClaimParticipant
       name: 'custom-agents',
       order: 950,
       rekey: async (tx, from, to) => rekeyOwnerAgents(tx, from, to),
+    },
+    {
+      name: 'plan-account-sign-ins',
+      order: 960,
+      rekey: async (tx, from, to) => rekeyPlanAccountSignIns(tx, from, to),
+    },
+    {
+      name: 'render-jobs',
+      order: 970,
+      rekey: async (tx, from, to) =>
+        // Provisioned lazily, by the first video export.
+        (await tableExists(tx, 'render_jobs')) ? rekeyRenderJobs(tx, from, to) : 0,
+    },
+    {
+      name: 'owner-profiles',
+      order: 980,
+      rekey: async (tx, from, to) => rekeyOwnerProfile(tx, from, to),
     },
   ];
 }
@@ -490,6 +527,9 @@ async function claimInTransaction(
        VALUES ($1, $2, $3, $4::jsonb)`,
       [fromOwnerId, toOwnerId, options.fromAssurance ?? null, JSON.stringify(moved)],
     );
+    // The account's notifications name what arrived; those of the claimed identity end.
+    await notifyDurableAgentEvent(tx, { kind: 'owner-resources', ownerId: toOwnerId });
+    await notifyDurableAgentEvent(tx, { kind: 'owner-resources', ownerId: fromOwnerId });
     return { status: 'claimed', moved } as const;
   }
 }

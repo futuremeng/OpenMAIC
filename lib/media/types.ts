@@ -192,6 +192,10 @@ export interface ImageGenerationConfig {
   baseUrl?: string;
   /** Optional model ID override (uses provider default if omitted) */
   model?: string;
+  /** True when the preset marks API keys as optional (e.g. custom OpenAI-compatible image). */
+  apiKeyOptional?: boolean;
+  /** False when the registry catalogue does not describe this endpoint's models. */
+  trustsModelCatalogue?: false;
   /** Transport for provider requests (see {@link MediaProviderFetch}). */
   fetchImpl?: MediaProviderFetch;
 }
@@ -267,7 +271,8 @@ export type VideoProviderId =
   | 'minimax-video'
   | 'grok-video'
   | 'openrouter-video'
-  | 'happyhorse';
+  | 'happyhorse'
+  | 'olive-video';
 // Add new video providers below (uncomment and modify):
 // | 'runway'
 // | 'pika'
@@ -378,6 +383,10 @@ export interface VideoGenerationConfig {
   baseUrl?: string;
   /** Optional model ID override (uses provider default if omitted) */
   model?: string;
+  /** True when the preset marks API keys as optional (e.g. custom OpenAI-compatible image). */
+  apiKeyOptional?: boolean;
+  /** False when the registry catalogue does not describe this endpoint's models. */
+  trustsModelCatalogue?: false;
   /** Transport for provider requests (see {@link MediaProviderFetch}). */
   fetchImpl?: MediaProviderFetch;
   /**

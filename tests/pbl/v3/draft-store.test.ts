@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DSL_VERSION, type PBLV3Reference } from '@openmaic/dsl';
 import { DocumentVersionError } from '@openmaic/storage';
 import type { Queryable } from '@openmaic/storage/document/pg';
@@ -17,6 +17,11 @@ import {
 } from '@/lib/server/agent-runtime/course-tools';
 import { startOrchestration } from '@/lib/pbl/v3/domain/orchestration/transition';
 import { LearningStore } from '@/lib/server/pbl-v3/store';
+import { sceneBinding } from '@/lib/server/pbl-v3/publication-study';
+import {
+  configurePersistenceHooks,
+  resetPersistenceHooksForTests,
+} from '@/lib/server/persistence-hooks/registry';
 import * as verification from '@/lib/server/pbl-v3/generation/verify';
 import { CourseGeneratingError } from '@/lib/server/generation/run/store';
 import {
@@ -57,6 +62,7 @@ class DraftPool {
     await waiting;
     return { query: this.query.bind(this), release };
   }
+  on() {}
   async end() {}
 }
 
@@ -308,10 +314,16 @@ describe('private project author drafts', () => {
     }
   });
 
-  const startStudy = async (studies: LearningStore, stageId: string, projectRef: PBLV3Reference) =>
+  const startStudy = async (
+    studies: LearningStore,
+    stageId: string,
+    projectRef: PBLV3Reference,
+    learnerId = ownerId,
+  ) =>
     studies.create(
       {
-        ownerId,
+        ownerId: learnerId,
+        authorId: ownerId,
         stageId,
         sceneId: 'project',
         projectId: projectRef.id,
@@ -341,6 +353,32 @@ describe('private project author drafts', () => {
       return installed;
     };
   }
+
+  it('keeps a shared learner on their original project when the author changes the assessment', async () => {
+    const stageId = 'shared-study';
+    const learner = 'user:learner';
+    resetPersistenceHooksForTests();
+    onTestFinished(() => resetPersistenceHooksForTests());
+    configurePersistenceHooks({
+      name: 'shared-project',
+      library: {
+        name: 'shared',
+        list: async ({ principal }) => (principal.ownerId === learner ? [stageId] : []),
+      },
+    });
+    await courses.createDocument(course(stageId));
+    const studies = await LearningStore.open();
+    const first = await (await preparePublication(stageId, 1, source))();
+    const original = await startStudy(studies, stageId, first, learner);
+    const next = structuredClone(source);
+    next.assessment.checks[0]!.check += '\n# Revised task';
+    const second = await (await preparePublication(stageId, 2, next, first))();
+    expect(second.checksum).not.toBe(first.checksum);
+    const current = (id: string) =>
+      sceneBinding(studies.pool, id, stageId, 'project', undefined, ownerId);
+    expect(await current(learner)).toEqual({ id: original.id });
+    expect(await current('user:new-learner')).toBeNull();
+  });
 
   it('refreshes only the verified standalone preview while work and completion stay pinned', async () => {
     const stageId = 'restyle';
@@ -509,6 +547,42 @@ describe('private project author drafts', () => {
     expect(history.rows).toHaveLength(2);
     expect(history.rows).toContainEqual({ state, report });
   });
+
+  it.each(['failed', 'generating'])(
+    'never archives the frozen input of a %s report when the assessment changes',
+    async (status) => {
+      const stageId = 'unfinished-report-' + status;
+      await courses.createDocument(course(stageId));
+      const first = await (await preparePublication(stageId, 1, source))();
+      const { id, revision } = await startStudy(await LearningStore.open(), stageId, first);
+      await db.query(
+        `UPDATE pbl_v3_studies SET state=jsonb_set(jsonb_set(state,'{status}','"completed"'),
+          '{position,stageIndex}','3') WHERE id=$1`,
+        [id],
+      );
+      await db.query(
+        `INSERT INTO pbl_v3_reports(study_id,completion_revision,attempt,status,document)
+         VALUES($1,$2,'attempt',$3,'{"title":"Frozen input"}')`,
+        [id, revision, status],
+      );
+      const next = structuredClone(source);
+      next.assessment.checks[0]!.check += '\n# Revised assessment';
+      const publish = await preparePublication(stageId, 2, next, first);
+      if (status === 'generating') {
+        await expect(publish()).rejects.toMatchObject({ code: 'PROJECT_SANDBOX_BUSY' });
+        await db.query(
+          "UPDATE pbl_v3_reports SET updated_at=now()-interval '3 minutes' WHERE study_id=$1",
+          [id],
+        );
+      }
+      await publish();
+      const history = await db.query(
+        'SELECT report FROM pbl_v3_publication_history WHERE study_id=$1',
+        [id],
+      );
+      expect(history.rows).toEqual([{ report: null }]);
+    },
+  );
 
   it('keeps superseded answers, tests and archived roles out of new reports', async () => {
     const stageId = 'report-edits';

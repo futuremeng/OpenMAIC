@@ -11,7 +11,7 @@ OpenMAIC 有三个配置来源，各自只负责一件事：
 | Web 端的模型设置 | 工作区的用户 | 用户自己的服务商，以及 `openmaic.yml` 未锁定槽位的分配，保存在数据库中 | 立即生效 |
 | 环境变量（`.env.local`、容器 Secret） | 运维人员 | `openmaic.yml` 引用的密钥，以及其他所有服务端选项 | 启动时 |
 
-`DATABASE_URL` is required; other environment variables are optional (see [Deployment](./deployment.mdx)). Providers that use server credentials for model selection also need authorized model lists, as described below. See [`.env.example`](https://github.com/THU-MAIC/OpenMAIC/blob/main/.env.example) for environment variables, [`openmaic.example.yml`](https://github.com/THU-MAIC/OpenMAIC/blob/main/openmaic.example.yml) for a sample model configuration, and [Supported models](./supported-models.mdx) for preset and model IDs.
+Environment variables are optional on your own computer; a deployment needs `DATABASE_URL` (see [Deployment](./deployment.mdx)). Providers that use server credentials for model selection also need authorized model lists, as described below. See [`.env.example`](https://github.com/THU-MAIC/OpenMAIC/blob/main/.env.example) for environment variables, [`openmaic.example.yml`](https://github.com/THU-MAIC/OpenMAIC/blob/main/openmaic.example.yml) for a sample model configuration, and [Supported models](./supported-models.mdx) for preset and model IDs.
 
 从 1.6.0 起，请通过模型设置或 `openmaic.yml` 配置服务商和槽位。 [从旧配置迁移](#从旧配置迁移)
 
@@ -232,7 +232,7 @@ lock: [llm, video]   # 这些槽位及其下所有槽位
 
 Web 端的模型设置读写当前工作区的同一棵树：
 
-- **Token Plan**：接入套餐会用该 key 添加套餐的服务商，并为套餐推荐、且仍未分配的槽位填入模型。解除接入会删除该服务商，原本使用它的槽位重新跟随父槽位。
+- **Token Plan**：接入套餐会用该 key 添加套餐的服务商，并为套餐推荐、且仍未分配的槽位填入模型。带账号的套餐（如 Olive）通过登录连接，不用填 key。解除接入会删除该服务商，原本使用它的槽位重新跟随父槽位。
 - **模型服务**：每种能力一个标签页（语言模型、图像、视频、语音合成、语音识别、文档解析、联网搜索），列出各自的服务。来自 `openmaic.yml` 的服务商以只读方式显示，不显示任何关于 key 的信息。工作区配置的服务会成为工作区服务商：key 只能写入，只显示类似 `…abcd` 的掩码；自定义地址仅限语言模型（Azure 语音服务使用其官方区域地址，例如 `https://<region>.tts.speech.microsoft.com`）；自托管服务与密钥对需在 `openmaic.yml` 中配置。测试按钮在服务端检查已保存的服务商。
 - **课程模型配置**：主线模型就是 `llm` 槽位，管线的每个环节对应自己的槽位（跟随主线即该环节没有自己的分配）；图像、视频、语音、搜索和转写的开关会把对应槽位设为 `null`。被锁定的槽位显示为一行只读内容；使用服务端默认值的槽位在用户修改后提供**恢复服务端默认**。
 
@@ -279,19 +279,12 @@ OPENMAIC_CONFIG=/etc/openmaic/openmaic.yml   # 可选：openmaic.yml 的其他�
 
 ### API 调用方与已弃用的请求字段
 
-从 1.7.0 起，下列连接字段均返回带迁移说明的 HTTP 400，不受 `allowUserKeys` 影响。普通调用使用槽位，测试已保存的服务商使用 `provider`，预览使用 `previewProvider` / `previewModel`。PDF 请求仍可以选择 `unpdf` 等本地解析器。逐次请求的思考设置和百度子来源会被忽略。
+从 1.7.0 起，下列连接字段均返回带迁移说明的 HTTP 400，不受 `allowUserKeys` 影响。普通调用使用槽位，测试已保存的服务商使用 `provider`。PDF 请求仍可以选择 `unpdf` 等本地解析器。逐次请求的思考设置和百度子来源会被忽略。
 
 | 路由 | 退役字段 |
 | --- | --- |
 | `POST /api/chat/pi` | `model`, `apiKey`, `baseUrl`, `providerType`, `webSearchProviderId`, `webSearchApiKey`, `webSearchBaseUrl`, `webSearchModelId` |
-| `POST /api/verify-model` | `apiKey`, `baseUrl`, `providerType`, `model` (未指定已保存服务商时) |
-| `POST /api/generate/tts` | `ttsProviderId`, `ttsApiKey`, `ttsBaseUrl`, `ttsModelId` |
-| `POST /api/generate/voice` | `providerId`, `ttsApiKey`, `ttsBaseUrl`, `ttsModelId` |
-| `POST /api/transcription` | `providerId`, `modelId`, `apiKey`, `baseUrl` |
 | `POST /api/parse-pdf` | `apiKey`, `baseUrl`, `providerId` (仅远程) |
-| `POST /api/verify-pdf-provider` | `providerId`, `apiKey`, `baseUrl`, `accessKeyId`, `accessKeySecret` |
-| `POST /api/provider/probe-models` | `baseUrl`, `apiKey`, `modelsUrl` |
-| `POST /api/azure-voices` | 整个 POST 接口 |
 
 生成请求不再需要携带 key 或模型选择：`/api/generate-classroom` 等无浏览器 API 调用会按调用方所在的工作区，通过与 Web 端相同的槽位解析模型。
 
@@ -509,9 +502,6 @@ NEXT_PUBLIC_SHOW_VOCATIONAL_TEST_UI=true
 # 显示视频导出入口
 NEXT_PUBLIC_ENABLE_VIDEO_EXPORT=true
 
-# 显示实验性 PPTX 导入入口
-NEXT_PUBLIC_ENABLE_PPTX_IMPORT=true
-
 # 账户菜单「文档」打开的文档站地址（默认同源 /docs）
 NEXT_PUBLIC_DOCS_URL=https://docs.example.com
 ```
@@ -520,7 +510,7 @@ NEXT_PUBLIC_DOCS_URL=https://docs.example.com
 
 旧版 director-graph 课堂对话已移除，`NEXT_PUBLIC_PI_CHAT_ENABLED` 不再选择对话链路。请从配置中删除该变量：production 构建只接受未设置、空字符串、`true` 或 `1`（精确匹配），其他任何值都会构建失败并给出迁移提示。使用 Docker Compose 时，服务的 `env_file`（`.env.local`）提供的是运行时值，不进入构建参数。
 
-PPTX 导入目前仍是实验性入口，解析结果尚未完整接入课堂数据流。以上 `NEXT_PUBLIC_*` 变量都是构建时开关；Docker 部署还需要通过 build args 传入，不能只写在容器运行时环境变量中。
+以上 `NEXT_PUBLIC_*` 变量都是构建时开关；Docker 部署还需要通过 build args 传入，不能只写在容器运行时环境变量中。
 
 ## 其他服务端选项
 
@@ -540,7 +530,13 @@ RENDER_SERVICE_URL=http://render-service:9000
 LOG_LEVEL=info
 LOG_FORMAT=pretty
 LLM_THINKING_DISABLED=false
+
+# 对不在内置目录中的模型停止发送通用 chat_template_kwargs 思考开关；
+# 适用于上游拒绝该参数的网关
+# OPENMAIC_UNCATALOGUED_THINKING_BODY_PARAMS=off
 ```
+
+不在内置目录中的模型，在调用方显式声明思考模式时会收到一个通用的 vLLM 风格 `chat_template_kwargs.enable_thinking` 开关（课堂编排就是这样保持回答流畅的）。部分 OpenAI 兼容网关会把该参数转发给不认识它的上游，导致课堂提问全部报错。设置 `OPENMAIC_UNCATALOGUED_THINKING_BODY_PARAMS=off` 可以对这些后端停止发送该开关。
 
 ## 旧版服务商环境变量
 

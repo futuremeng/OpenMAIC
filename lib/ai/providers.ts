@@ -28,6 +28,7 @@
  * - https://mimo.mi.com/static/docs/api/chat/openai-api.md
  */
 
+import { OLIVE_API_BASE_URL } from '@/lib/config/olive';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createAzure } from '@ai-sdk/azure';
 import { createAnthropic } from '@ai-sdk/anthropic';
@@ -1527,6 +1528,25 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
     ],
   },
 
+  olive: {
+    id: 'olive',
+    name: 'Olive',
+    type: 'openai',
+    defaultBaseUrl: OLIVE_API_BASE_URL,
+    requiresApiKey: true,
+    replaysReasoning: true,
+    icon: '/logos/olive.svg',
+    models: [
+      {
+        id: 'olive-chat',
+        name: 'Olive Chat',
+        contextWindow: 1048576,
+        outputWindow: 393216,
+        capabilities: { streaming: true, tools: true, vision: true },
+      },
+    ],
+  },
+
   tokendance: {
     id: 'tokendance',
     name: 'TokenDance',
@@ -1769,6 +1789,11 @@ function getUncataloguedThinkingBodyParams(
   config: ThinkingConfig,
   mode: ReturnType<typeof getThinkingMode>,
 ): { params: Record<string, unknown>; disablesThinking: boolean } | undefined {
+  // Deployments behind OpenAI-compatible gateways whose upstream rejects the
+  // generic vLLM-style switch (it answers 502 for chat_template_kwargs) can opt
+  // out of sending it to uncatalogued models entirely.
+  if (process.env.OPENMAIC_UNCATALOGUED_THINKING_BODY_PARAMS === 'off') return undefined;
+
   if (mode !== 'enabled' && mode !== 'disabled') return undefined;
 
   const thinkingEnabled = mode === 'enabled';
@@ -2433,8 +2458,10 @@ export function getModel(config: ModelConfig): ModelWithInfo {
   // here so every hop of a request to a client-supplied base URL is re-checked;
   // without one, requests go through the global fetch exactly as before
   // (resolved at call time, so tests that stub it keep working).
-  const baseTransportFetch: typeof fetch =
-    config.fetchImpl ?? ((fetchInput, fetchInit) => globalThis.fetch(fetchInput, fetchInit));
+  const wrapFetch = config.wrapFetch ?? ((send: typeof fetch) => send);
+  const baseTransportFetch: typeof fetch = wrapFetch(
+    config.fetchImpl ?? ((fetchInput, fetchInit) => globalThis.fetch(fetchInput, fetchInit)),
+  );
   // See LLM_FETCH_TIMEOUT_MS: every outbound LLM request — whatever transport
   // it ends up on — carries the extended-timeout dispatcher.
   const transportFetch: typeof fetch = async (fetchInput, fetchInit) => {
@@ -2571,7 +2598,7 @@ export function getModel(config: ModelConfig): ModelWithInfo {
                 stripReasoningContentInRequestBody(body);
               } else {
                 restoreReasoningContentInRequestBody(body);
-                if (deepseekAdapter) {
+                if (deepseekAdapter || PROVIDERS[providerId]?.replaysReasoning) {
                   for (const message of body.messages ?? []) {
                     if (message?.role === 'assistant' && message.reasoning_content === undefined) {
                       message.reasoning_content = '';
@@ -2769,7 +2796,7 @@ export function getModel(config: ModelConfig): ModelWithInfo {
       if (config.proxy) {
         const proxy = config.proxy;
         const agents = new Map<number, unknown>();
-        googleOptions.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        googleOptions.fetch = wrapFetch((async (input: RequestInfo | URL, init?: RequestInit) => {
           const { ProxyAgent, fetch: undiciFetch } = (await import(
             /* webpackIgnore: true */ 'undici'
           )) as {
@@ -2794,7 +2821,7 @@ export function getModel(config: ModelConfig): ModelWithInfo {
             dispatcher: agent,
           });
           return response as Response;
-        }) as typeof fetch;
+        }) as typeof fetch);
       } else {
         googleOptions.fetch = transportFetch;
       }

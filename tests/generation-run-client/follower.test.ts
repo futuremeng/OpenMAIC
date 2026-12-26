@@ -8,6 +8,7 @@ import {
 } from '@/lib/generation-run-client/follower';
 import { viewFromSnapshot } from '@/lib/generation-run-client/reducer';
 import type { RunSnapshot } from '@/lib/generation-run-client/types';
+import { RunApiError } from '@/lib/generation-run-client/api';
 
 import { outline, snapshot } from './fixtures';
 
@@ -15,6 +16,7 @@ class FakeSource implements RunEventSource {
   listeners = new Map<string, Array<(message: MessageEvent<string>) => void>>();
   closed = false;
   readyState = 1;
+  refusalCode: string | null = null;
   constructor(readonly url: string) {}
   addEventListener(type: string, listener: (message: MessageEvent<string>) => void) {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
@@ -32,7 +34,8 @@ class FakeSource implements RunEventSource {
     this.emit(type, { runId: 'run-AAAAAAAAAAAAAAAA', seq, ts: 0, type, data, phase: 'live' });
   }
   /** The browser gave up on the stream (a refusal: the stream cap, a 404, a 5xx). */
-  refuse() {
+  refuse(code: string | null = null) {
+    this.refusalCode = code;
     this.readyState = 2;
     for (const listener of this.listeners.get('error') ?? []) {
       listener({ data: '' } as MessageEvent<string>);
@@ -89,7 +92,7 @@ describe('RunFollower', () => {
   it('rebuilds the view from the snapshot and the events after its seq', async () => {
     const { follower, sources } = setup([generating()]);
     await follower.start();
-    expect(sources[0]!.url).toBe('/api/generation-runs/run-AAAAAAAAAAAAAAAA/events?after=20');
+    expect(sources[0]!.url).toBe('/api/v1/generations/run-AAAAAAAAAAAAAAAA/events?afterSeq=20');
     sources[0]!.frame(21, 'course_created', { stageId: 'stage-1' });
     sources[0]!.frame(22, 'scene_ready', { index: 0, sceneId: 's1', order: 1 });
     sources[0]!.emit('caught_up', { type: 'caught_up', seq: 22 });
@@ -101,7 +104,7 @@ describe('RunFollower', () => {
   it('replays a run that has not reached its outline from its first event', async () => {
     const { follower, sources } = setup([snapshot({ state: 'outlining', seq: 6 })]);
     await follower.start();
-    expect(sources[0]!.url).toMatch(/after=0$/);
+    expect(sources[0]!.url).toMatch(/afterSeq=0$/);
     sources[0]!.frame(5, 'outline_item', { index: 0, outline: outline(1) });
     sources[0]!.frame(6, 'outline_item', { index: 1, outline: outline(2) });
     expect(follower.current.view?.streamingOutlines).toHaveLength(2);
@@ -174,7 +177,7 @@ describe('RunFollower', () => {
     // Confirmed in another tab: the next read finds it generating.
     await vi.advanceTimersByTimeAsync(5_000);
     expect(live()).toHaveLength(1);
-    expect(live()[0]!.url).toMatch(/after=10$/);
+    expect(live()[0]!.url).toMatch(/afterSeq=10$/);
     // Paused: the stream goes, the run is read now and then again.
     live()[0]!.frame(11, 'step_failed', { step: 'scene:0:content', message: 'x' });
     live()[0]!.frame(12, 'state', { state: 'paused', step: 'scene:0:content' });
@@ -193,7 +196,7 @@ describe('RunFollower', () => {
     expect(fetchSnapshot).toHaveBeenCalledTimes(2);
     expect(live()).toHaveLength(1);
     // From what the view holds, not from the start.
-    expect(live()[0]!.url).toMatch(/after=21$/);
+    expect(live()[0]!.url).toMatch(/afterSeq=21$/);
     // Refused again: the next try waits longer.
     live()[0]!.refuse();
     await vi.advanceTimersByTimeAsync(100);
@@ -216,6 +219,38 @@ describe('RunFollower', () => {
     follower.close();
   });
 
+  it('waits for a sign-in once it has ended, and then goes on', async () => {
+    const signedOut = new RunApiError(401, 'INVALID_CREDENTIAL', undefined, 'x');
+    const { follower, sources, live, fetchSnapshot } = setup([
+      generating(),
+      signedOut,
+      new Error('503'),
+      generating({ seq: 22 }),
+    ]);
+    await follower.start();
+    sources[0]!.refuse('INVALID_CREDENTIAL');
+    expect(follower.current).toMatchObject({
+      status: 'signed-out',
+      refusalCode: 'INVALID_CREDENTIAL',
+      view: { state: 'generating' },
+    });
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(fetchSnapshot).toHaveBeenCalledTimes(1);
+
+    // Shown again, still signed out.
+    await follower.wake('visible');
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(fetchSnapshot).toHaveBeenCalledTimes(2);
+    expect(follower.current.status).toBe('signed-out');
+
+    // Signed in: a read that fails for another reason is tried again.
+    await follower.wake('visible');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(follower.current.status).toBe('live');
+    expect(live().map(({ url }) => url)).toEqual([expect.stringMatching(/afterSeq=22$/)]);
+    follower.close();
+  });
+
   it('closes the stream of a settled finished run and follows it again for a media Retry', async () => {
     const { follower, sources, live } = setup([
       generating({ state: 'completed', seq: 30, stageId: 'stage-1' }),
@@ -230,7 +265,7 @@ describe('RunFollower', () => {
     expect(sources).toHaveLength(0);
     await follower.wake();
     expect(live()).toHaveLength(1);
-    expect(live()[0]!.url).toMatch(/after=31$/);
+    expect(live()[0]!.url).toMatch(/afterSeq=31$/);
     live()[0]!.frame(32, 'media', {
       elementId: 'gen_img_1',
       mediaType: 'image',
@@ -301,7 +336,7 @@ describe('RunFollower reads', () => {
     sources[0]!.refuse();
     await vi.advanceTimersByTimeAsync(100);
     // Followed again from seq 4, not from the snapshot's 9.
-    expect(live()[0]!.url).toMatch(/after=4$/);
+    expect(live()[0]!.url).toMatch(/afterSeq=4$/);
     live()[0]!.frame(5, 'outline_reset');
     live()[0]!.frame(6, 'outline_item', { index: 0, outline: outline(1, 'Again') });
     live()[0]!.frame(7, 'outline_item', { index: 1, outline: outline(2) });

@@ -35,6 +35,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { AvatarDisplay } from '@/components/ui/avatar-display';
 import { SpeechButton } from '@/components/audio/speech-button';
 
@@ -298,12 +299,9 @@ export function PBLV2Chat({
       // through the chat's existing error banner so the learner
       // has one consistent place to look.
       const msg = e instanceof Error ? e.message : String(e);
-      // Surface via the existing setError flow inside the hook —
-      // but the hook's setError is private. Cheapest path: log +
-      // visible alert. Alert is jarring but rare (network error
-      // mid-Continue); better than a silent failure.
+      // The hook's setError is private, so it is a notice instead.
       console.error('[PBL v2] continue_handover failed:', msg);
-      window.alert(t('pbl.v2.chat.continueError', { error: msg }));
+      toast.error(t('pbl.v2.chat.continueError'));
     }
   };
 
@@ -846,6 +844,7 @@ export function PBLV2Chat({
             style={{ fontFamily: 'inherit' }}
           />
           <SpeechButton
+            inCourse
             onTranscription={(text) => {
               if (!text.trim()) return;
               setInput((prev) => (prev ? `${prev} ${text}` : text));

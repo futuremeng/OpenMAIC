@@ -1,15 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # ---- Stage 1: Base ----
-FROM node:22-alpine AS base
+FROM node:24-trixie-slim AS base
 
-ARG ALPINE_MIRROR=""
 ARG NPM_REGISTRY=""
-
-RUN if [ -n "$ALPINE_MIRROR" ]; then \
-      sed -i "s|dl-cdn.alpinelinux.org|$ALPINE_MIRROR|g" /etc/apk/repositories; \
-    fi && \
-    apk add --no-cache libc6-compat
 
 RUN npm_registry="$NPM_REGISTRY"; \
     while [ "${npm_registry%/}" != "$npm_registry" ]; do \
@@ -27,9 +21,6 @@ WORKDIR /app
 FROM base AS deps
 
 ARG NPM_REGISTRY
-
-# Native build tools for sharp, @napi-rs/canvas
-RUN apk add --no-cache python3 build-base g++ cairo-dev pango-dev jpeg-dev giflib-dev librsvg-dev
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/ ./packages/
@@ -56,7 +47,6 @@ ARG NEXT_PUBLIC_COURSEWARE_REFERENCE_ENABLED
 ARG NEXT_PUBLIC_SHOW_VOCATIONAL_TEST_UI
 ARG NEXT_PUBLIC_ENABLE_VIDEO_EXPORT
 ARG NEXT_PUBLIC_VIDEO_EXPORT_CTA_DESTINATION
-ARG NEXT_PUBLIC_ENABLE_PPTX_IMPORT
 ARG NEXT_PUBLIC_WORKBENCH_ENABLED
 # Previous name of NEXT_PUBLIC_WORKBENCH_ENABLED, still read for one release.
 ARG NEXT_PUBLIC_PRO_WORKBENCH_ENABLED
@@ -67,7 +57,6 @@ ENV NEXT_PUBLIC_COURSEWARE_REFERENCE_ENABLED=$NEXT_PUBLIC_COURSEWARE_REFERENCE_E
 ENV NEXT_PUBLIC_SHOW_VOCATIONAL_TEST_UI=$NEXT_PUBLIC_SHOW_VOCATIONAL_TEST_UI
 ENV NEXT_PUBLIC_ENABLE_VIDEO_EXPORT=$NEXT_PUBLIC_ENABLE_VIDEO_EXPORT
 ENV NEXT_PUBLIC_VIDEO_EXPORT_CTA_DESTINATION=$NEXT_PUBLIC_VIDEO_EXPORT_CTA_DESTINATION
-ENV NEXT_PUBLIC_ENABLE_PPTX_IMPORT=$NEXT_PUBLIC_ENABLE_PPTX_IMPORT
 ENV NEXT_PUBLIC_WORKBENCH_ENABLED=$NEXT_PUBLIC_WORKBENCH_ENABLED
 ENV NEXT_PUBLIC_PRO_WORKBENCH_ENABLED=$NEXT_PUBLIC_PRO_WORKBENCH_ENABLED
 
@@ -87,28 +76,39 @@ RUN NODE_OPTIONS=--max-old-space-size=1024 pnpm run build:packages
 
 RUN pnpm build
 
-# ---- Stage 4: Runner ----
-FROM node:22-alpine AS runner
+# The Runtime (`node runtime/run.mjs`) and the launcher of both, in the same tree.
+RUN node scripts/collect-runtime.mjs .next/standalone
 
-ARG ALPINE_MIRROR=""
+# pnpm installs the native packages for musl too; this image runs on glibc.
+RUN rm -rf .next/standalone/node_modules/.pnpm/*musl*
+
+# ---- Stage 4: Runner ----
+FROM node:24-trixie-slim AS runner
+
+ARG DEBIAN_MIRROR=""
 
 WORKDIR /app
 
 ENV NODE_ENV=production
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
+# Debian's default character set is ASCII.
+ENV LANG=C.UTF-8
 
-RUN if [ -n "$ALPINE_MIRROR" ]; then \
-      cp /etc/apk/repositories /tmp/apk.repositories; \
-      sed -i "s|dl-cdn.alpinelinux.org|$ALPINE_MIRROR|g" /etc/apk/repositories; \
+# The slim image has neither the system's CA certificates nor ps and pkill.
+RUN if [ -n "$DEBIAN_MIRROR" ]; then \
+      cp /etc/apt/sources.list.d/debian.sources /tmp/debian.sources; \
+      sed -i "s|deb.debian.org|$DEBIAN_MIRROR|g" /etc/apt/sources.list.d/debian.sources; \
     fi && \
-    apk add --no-cache libc6-compat cairo pango jpeg giflib librsvg && \
-    if [ -n "$ALPINE_MIRROR" ]; then \
-      mv /tmp/apk.repositories /etc/apk/repositories; \
+    apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates procps && \
+    rm -rf /var/lib/apt/lists/* && \
+    if [ -n "$DEBIAN_MIRROR" ]; then \
+      mv /tmp/debian.sources /etc/apt/sources.list.d/debian.sources; \
     fi
 
-RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 nextjs
+RUN groupadd --gid 1001 nodejs && \
+    useradd --uid 1001 --gid nodejs --create-home --shell /usr/sbin/nologin nextjs
 
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
@@ -127,11 +127,5 @@ USER nextjs
 
 EXPOSE 3000
 
-# On Node 22, AsyncLocalStorage is built on async hooks by default: every new
-# promise copies every active store, so a server with many stores (Next.js
-# keeps about ten, the app adds its own) spends a large share of CPU on
-# context propagation under load. The async context frame implementation,
-# the default from Node 24, removes that per-promise work. It is set on the
-# command line rather than in NODE_OPTIONS so a deployment's NODE_OPTIONS
-# cannot drop it.
-CMD ["node", "--experimental-async-context-frame", "server.js"]
+# The web server and the Runtime, each in a process of its own.
+CMD ["node", "launcher/standalone.mjs"]

@@ -38,8 +38,8 @@
   gap: 4px;
   padding: 1px 8px 1px 6px;
   border-radius: 7px;
-  background: #f3efff;
-  color: #115740;
+  background: var(--om-accent-soft);
+  color: var(--om-accent-ink);
   font-size: 13px;
   font-weight: 500;
   line-height: 18px;
@@ -48,21 +48,16 @@
   white-space: nowrap;
 }
 
-.dark .composer-chip {
-  background: rgba(23, 96, 74, 0.2);
-  color: #7fb79e;
-}
-
 /* In a sent message: the bubble is itself a violet tint, so the chip stands on it
    in white, and in a lighter translucent violet on the dark one. */
 .composer-chip[data-surface='bubble'] {
   background: #fff;
-  color: #115740;
+  color: var(--om-accent-ink);
 }
 
 .dark .composer-chip[data-surface='bubble'] {
-  background: rgba(127, 183, 158, 0.18);
-  color: #b0d3c3;
+  background: color-mix(in srgb, var(--om-accent-ink) 18%, transparent);
+  color: color-mix(in srgb, var(--om-accent-ink) 60%, white);
 }
 
 /* On a solid primary bubble the chip takes the bubble's own pair, reversed, which

@@ -2,7 +2,7 @@
 
 /**
  * Shared pieces of the settings panels that edit the workspace's model
- * configuration on the server (`/api/model-config`): the loading and
+ * configuration on the server: the loading and
  * unavailable states, the notices for what only the server configures, the
  * write-only API key field, and saving a provider from a service panel.
  */
@@ -10,10 +10,13 @@ import { useState, type ReactNode } from 'react';
 import { AlertCircle, Eye, EyeOff, Loader2, LockKeyhole, RefreshCw, Server } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { TechnicalDetails } from '@/components/technical-details';
+import { errorText, hostErrorText, sentenceOf } from '@/lib/i18n/error-text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { SlotCapability } from '@/lib/config/model-slots';
+import { isAccountPlanPreset } from '@/lib/config/token-plan-presets';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import type {
   ApplyChange,
@@ -35,6 +38,47 @@ import { canAddService } from '@/lib/model-settings/shape';
 import { cn } from '@/lib/utils';
 
 export type T = (key: string, options?: Record<string, unknown>) => string;
+
+/**
+ * Why a service of the settings failed. The reader is in the settings already,
+ * so the sentences of `errors` that send them there have their own wording here.
+ */
+export function ProviderFailure({
+  error,
+  fallback = 'settings.connectionFailed',
+}: {
+  error: unknown;
+  fallback?: string;
+}) {
+  const { t } = useI18n();
+  const { message, messageKey, ...answer } = (error ?? {}) as {
+    /** The SDK's; a browser exception has a number here. */
+    code?: unknown;
+    /** What the routes outside the SDK answer. */
+    errorCode?: unknown;
+    message?: string;
+    messageKey?: string;
+  };
+  const code = [answer.code, answer.errorCode].find((value) => typeof value === 'string');
+  let key =
+    code === 'PROVIDER_ACTION_REQUIRED' || code === 'PROVIDER_DISABLED' ? messageKey : undefined;
+  if (code === 'ASR_INPUT_TOO_LARGE') key = 'voice.error.tooLarge';
+  if (fallback === 'settings.fetchModelsFailed') {
+    if (code === 'PROVIDER_AUTH_FAILED') key = 'settings.fetchModelsAuthError';
+    if (code === 'PROVIDER_NOT_FOUND') key = 'settings.fetchModelsNoEndpoint';
+  }
+  const sentence =
+    hostErrorText(t, code) ||
+    (key && t(key, { defaultValue: '', fallbackLng: false })) ||
+    sentenceOf(t, `${SC}.failure.`, code) ||
+    errorText(t, code, fallback);
+  return (
+    <>
+      {sentence}
+      <TechnicalDetails code={code} message={message} align="start" />
+    </>
+  );
+}
 
 export const SC = 'settings.serverConfig';
 
@@ -174,7 +218,7 @@ export function CredentialStorageHint() {
 /**
  * A write-only API key: the stored key is never shown, only its mask. Typing
  * a key and leaving the field (or pressing Enter) saves it; "Remove key"
- * removes the stored one.
+ * removes the stored one. A plan connected by signing in has no key to type.
  */
 export function ApiKeyField({
   provider,
@@ -210,6 +254,10 @@ export function ApiKeyField({
     // Only a key the server took leaves the field; a refused one stays to fix.
     if (await onSave(trimmed)) setValue('');
   };
+
+  if (provider && isAccountPlanPreset(provider.preset)) {
+    return <p className="text-xs text-muted-foreground">{t('settings.planAccount.managed')}</p>;
+  }
 
   return (
     <div className="space-y-1.5">
@@ -392,17 +440,4 @@ export function rootUse(
     return { inUse: false, slot };
   }
   return { inUse: true, modelId: effective.modelId, slot };
-}
-
-/** Test a saved chat provider's model on the server (no key leaves the browser). */
-export async function verifySavedModel(
-  providerId: string,
-  modelId: string,
-): Promise<{ success: boolean; error?: string }> {
-  const response = await fetch('/api/verify-model', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ provider: providerId, model: modelId }),
-  });
-  return (await response.json()) as { success: boolean; error?: string };
 }

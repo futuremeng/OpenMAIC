@@ -1,5 +1,6 @@
 /**
- * Per-course tags for the library listing, as `GET /api/stages` serves them.
+ * Per-course tags for the library listing, as the Runtime's `listCourses`
+ * serves them.
  *
  * A course's tags live inside its PBL scene payload —
  * `document_scenes.data.content.projectV2.tags`, a jsonb string array the

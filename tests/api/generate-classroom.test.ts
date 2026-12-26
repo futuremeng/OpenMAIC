@@ -21,8 +21,14 @@ vi.mock('@/lib/server/model-config/runtime', async (original) => ({
   assertWorkspaceModelsAuthorized: vi.fn(async () => {}),
 }));
 
+vi.mock('@/lib/persistence/owner-profiles', async (original) => ({
+  ...(await original<typeof import('@/lib/persistence/owner-profiles')>()),
+  readOwnerProfilePart: async () => ({ seq: 0, value: {} }),
+}));
+
 vi.mock('@/lib/server/generation/run/store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/server/generation/run/store')>()),
+  provider: async () => ({ pool: {} }),
   createGenerationRun: mocks.createGenerationRun,
   readGenerationRunWithMedia: mocks.readGenerationRunWithMedia,
 }));
@@ -206,7 +212,13 @@ describe('POST /api/generate-classroom', () => {
         agents: { mode: 'auto' },
         outlineReview: 'auto',
       },
-      { maxActiveRunsPerOwner: 2, maxWaitingRunsPerOwner: 10 },
+      {
+        id: expect.stringMatching(/^run-/),
+        maxActiveRunsPerOwner: 2,
+        maxWaitingRunsPerOwner: 10,
+        // Without a stored profile the prepared input is the request's.
+        prepared: expect.not.objectContaining({ learnerProfile: expect.anything() }),
+      },
     );
     expect(mocks.wakeGenerationRunner).toHaveBeenCalledTimes(1);
     // The models every run needs are checked for the run's owner, through their slots.
@@ -338,7 +350,7 @@ describe('POST /api/generate-classroom', () => {
     expect(res.status).toBe(400);
     const json = await res.json();
     expect(json.errorCode).toBe('INVALID_REQUEST');
-    expect(json.error).toContain('POST /api/materials');
+    expect(json.error).toContain('/api/v1/materials');
     expect(json.error).toContain('materialIds');
     expect(mocks.createGenerationRun).not.toHaveBeenCalled();
   });

@@ -10,6 +10,7 @@
  * Pure functions only: `useComposerMaterials` owns the list and the uploads,
  * and these decide what each event does to it.
  */
+import { materialContentUrl, type MaterialExtractionState } from './material-library-client';
 import type { WorkbenchMaterial } from './session-store';
 import { MAX_COMPOSER_MATERIALS } from './material-upload-scheduling';
 
@@ -144,19 +145,28 @@ export function retryingEntry(
 
 /**
  * What stops a send, if anything: a failed upload (the teacher must retry or
- * remove it, or the message would leave without it), then an upload still on
- * its way. A material still being parsed or transcribed does not: it is
- * already in the library and goes with the message.
+ * remove it, or the message would leave without it), a file the host refused,
+ * then an upload still on its way. A material still being parsed or
+ * transcribed does not: it is already in the library and goes with the message.
+ * `extraction` is by material id.
  */
 export type AttachmentSendBlock =
   | { readonly kind: 'failed'; readonly count: number }
+  | { readonly kind: 'refused'; readonly errorCode?: string }
   | { readonly kind: 'uploading'; readonly count: number };
 
 export function attachmentSendBlock(
   list: readonly ComposerAttachment[],
+  extraction: Readonly<
+    Record<string, Pick<MaterialExtractionState, 'reasonCode' | 'errorCode'>>
+  > = {},
 ): AttachmentSendBlock | null {
   const failed = list.filter((entry) => entry.status === 'failed').length;
   if (failed > 0) return { kind: 'failed', count: failed };
+  for (const entry of list) {
+    const state = entry.status === 'staged' ? extraction[entry.material.materialId] : undefined;
+    if (state?.reasonCode === 'refused') return { kind: 'refused', errorCode: state.errorCode };
+  }
   const uploading = list.filter((entry) => entry.status === 'uploading').length;
   if (uploading > 0) return { kind: 'uploading', count: uploading };
   return null;
@@ -174,19 +184,11 @@ export function isPreviewableImage(mime: string | undefined): boolean {
   return !!mime && PREVIEWABLE_IMAGE_TYPES.has(mime.toLowerCase());
 }
 
-/**
- * The original of a library material, as the browser can show it: images are
- * served inline by `GET /api/materials/[id]/original`.
- */
-export function materialOriginalUrl(materialId: string): string {
-  return `/api/materials/${encodeURIComponent(materialId)}/original`;
-}
-
 /** Where a card's thumbnail comes from: the local copy, else the library's original. */
 export function attachmentImageSrc(entry: ComposerAttachment): string | undefined {
   if (entry.previewUrl) return entry.previewUrl;
   if (entry.status === 'staged' && isPreviewableImage(entry.mime)) {
-    return materialOriginalUrl(entry.material.materialId);
+    return materialContentUrl(entry.material.materialId);
   }
   return undefined;
 }

@@ -2,9 +2,7 @@
  * Video: generate one video from a prompt through the video slot's provider,
  * submitting the provider task and waiting for it. A caller that must survive
  * a restart learns the task before the wait (`onProviderTask`) and resumes the
- * wait on it later (`resume`), on the same connection only. Moved from POST /api/generate/video,
- * which keeps resolving the slot (with the request's deprecated provider
- * headers) and mapping failures to its responses.
+ * wait on it later (`resume`), on the same connection only.
  */
 import { authorizeMediaModel } from '@/lib/server/model-config/media';
 import { VIDEO_PROVIDERS } from '@/lib/media/video-providers';
@@ -27,7 +25,8 @@ import type {
 } from '@/lib/media/types';
 import { resolveVideoModel } from '@/lib/server/provider-config';
 import type { MediaConnection } from '@/lib/server/model-config/media';
-import { withVideoProviderFetch } from '@/lib/server/media-provider-fetch';
+import { callMediaProvider, withVideoProviderFetch } from '@/lib/server/media-provider-fetch';
+import { acceptedServiceCallId } from '@/lib/server/service-calls/scope';
 import { recordGenerationUsage } from '@/lib/server/usage-storage';
 
 import { StepRefusal, type StepContext } from './context';
@@ -43,12 +42,15 @@ export interface VideoProviderTask {
   model: string;
   /** The effective endpoint (videoTaskEndpoint), not the configured base URL. */
   endpoint: string;
+  /**
+   * The id the host's service call hook knows the submission by; the requests
+   * that wait on the task repeat it. Absent on a task stored before it was kept.
+   */
+  callId?: string;
 }
 
 export interface VideoInput {
   options: VideoGenerationOptions;
-  /** Course generation and media retry use the same outline defaults. */
-  fromOutline?: boolean;
   /** The video slot's connection. */
   connection: MediaConnection;
   /**
@@ -86,7 +88,7 @@ async function resolveStepOptions(
     // Static providers keep the course's landscape default. A catalog-backed
     // model chooses its own ratio when the outline did not request one.
     const options =
-      input.fromOutline && !live && input.options.aspectRatio == null
+      !live && input.options.aspectRatio == null
         ? { ...input.options, aspectRatio: '16:9' as const }
         : input.options;
     return validateVideoOptions(config.providerId, config.model, options, live).options;
@@ -158,15 +160,30 @@ export async function generateVideoStep(
       `requested={${describeVideoOptions(input.options)}}, resolved={${describeVideoOptions(options)}}`,
   );
 
-  const result =
+  const result = await callMediaProvider(config, (watched) =>
     onProviderTask || resume
-      ? await generateVideo(config, options, {
-          onSubmitted: onProviderTask
-            ? (taskId) => onProviderTask({ taskId, providerId, model, endpoint })
-            : undefined,
-          resumeTaskId: resume?.taskId,
-        })
-      : await generateVideo(config, options);
+      ? generateVideo(
+          watched,
+          options,
+          {
+            onSubmitted: onProviderTask
+              ? (taskId) => {
+                  const callId = acceptedServiceCallId();
+                  return onProviderTask({
+                    taskId,
+                    providerId,
+                    model,
+                    endpoint,
+                    ...(callId ? { callId } : {}),
+                  });
+                }
+              : undefined,
+            resumeTaskId: resume?.taskId,
+          },
+          resume && (resume.callId ?? `${providerId}:${resume.taskId}`),
+        )
+      : generateVideo(watched, options),
+  );
 
   ctx.log.info(
     `Video generated: url=${result.url ? 'yes' : 'no'}, ${result.width}x${result.height}, ${result.duration}s`,

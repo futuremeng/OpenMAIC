@@ -17,6 +17,7 @@ import { dirname, join } from 'node:path';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { describe, expect, it } from 'vitest';
 
+import { workbenchEn, workbenchZh } from '@/lib/i18n/workbench';
 import {
   availableSkillsPromptBlock,
   checkOutlineAgainstSkill,
@@ -160,6 +161,42 @@ describe('pi-native skills', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('skips virtual user-skill roots in realpath checks and allows dot-dot-prefixed resource filenames', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'openmaic-native-skill-'));
+    try {
+      const skillDir = join(root, 'deep-interactive');
+      const skillFile = join(skillDir, 'SKILL.md');
+      const dotDotFile = join(skillDir, '..notes.md');
+      const outsideFile = join(root, 'outside.txt');
+      mkdirSync(skillDir);
+      writeFileSync(skillFile, '# Native skill\n');
+      writeFileSync(dotDotFile, 'valid resource\n');
+      writeFileSync(outsideFile, 'secret\n');
+
+      const builtinSkill: LoadedSkill = { ...skill('deep-interactive'), filePath: skillFile };
+      const userSkill: LoadedSkill = {
+        ...skill('custom-user-skill'),
+        filePath: '/__openmaic_user_skills__/usk_1/SKILL.md',
+        source: 'user',
+        virtualFileContent: '# User skill\n',
+      };
+
+      const userFirst = createNativeSkillReadTool([userSkill, builtinSkill], () => undefined);
+      const builtinResult = await userFirst.execute('read-1', { path: skillFile });
+      expect(builtinResult.content).toEqual([{ type: 'text', text: '# Native skill\n' }]);
+
+      const dotDotResult = await userFirst.execute('read-2', { path: dotDotFile });
+      expect(dotDotResult.content).toEqual([{ type: 'text', text: 'valid resource\n' }]);
+
+      const builtinFirst = createNativeSkillReadTool([builtinSkill, userSkill], () => undefined);
+      await expect(builtinFirst.execute('read-3', { path: outsideFile })).rejects.toThrow(
+        'limited to installed skill resources',
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('checkOutlineAgainstSkill', () => {
@@ -251,17 +288,16 @@ describe('shipped skill constraints', () => {
     expect([...(await listSkills()).map((s) => s.id)].sort()).toEqual([...dirs].sort());
   });
 
-  it('every shipped skill carries a display name', async () => {
-    // The picker and the composer chip show display name + English id. The id
-    // is the contract and stays English, so the display half is `title:` in the
-    // frontmatter — and a skill that loses it silently degrades to a bare id.
+  it('every shipped skill has a title and localized display names', async () => {
     const loaded = await listSkills();
+    // The picker uses localized labels and falls back to the frontmatter title.
+    const zh: Record<string, string> = workbenchZh.skill.title;
+    const en: Record<string, string> = workbenchEn.skill.title;
     expect(loaded.length).toBeGreaterThan(0);
     for (const skill of loaded) {
       expect(skill.title?.trim(), `${skill.id} needs a title: in its frontmatter`).toBeTruthy();
-      // The shipped skills' display names are Chinese; assert the title is not
-      // just an English restatement of the id.
-      expect(skill.title, skill.id).toMatch(/[一-鿿]/);
+      expect(zh[skill.id], skill.id).toMatch(/\p{Script=Han}/u);
+      expect(en[skill.id], skill.id).toMatch(/[a-z]/i);
     }
   });
 

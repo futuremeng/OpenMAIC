@@ -1,6 +1,6 @@
 import 'server-only';
 import { projectModelEnabled } from './model-client';
-import { installGeneratedProjectPackage } from '../project-resolver';
+import { installProjectPackage } from '../project-resolver';
 import { applicationFiles, file, source as fileText } from './author';
 import {
   DraftConflict,
@@ -21,6 +21,7 @@ import {
 } from './source';
 import {
   InvalidCandidate,
+  missingProjectSetup,
   ProjectVerificationUnavailable,
   runnableProjectsAvailable,
   verifyProject,
@@ -42,7 +43,7 @@ function requireRevision(record: DraftRecord, revision: number) {
 async function requireRuntime(ownerId: string) {
   if (!(await runnableProjectsAvailable(ownerId)))
     throw new CodingProjectError(
-      'Coding projects require an agent with tool calling, a configured sandbox, preview and checkpoints. Check the configuration and retry.',
+      `Coding projects are missing: ${(await missingProjectSetup(ownerId)).join(', ')}. Check the configuration and retry.`,
       'PROJECT_UNAVAILABLE',
     );
 }
@@ -174,7 +175,7 @@ export async function publishProject(scope: DraftScope, revision: number, signal
   requireProjectModel(draft.source);
   const { bundle } = compileSource(draft.source);
   signal?.throwIfAborted();
-  const ref = await installGeneratedProjectPackage(scope.ownerId, bundle).catch(() => {
+  const ref = await installProjectPackage(scope.ownerId, bundle).catch(() => {
     signal?.throwIfAborted();
     throw new CodingProjectError(
       'Project verification passed but installation failed. Check available storage and retry this page.',

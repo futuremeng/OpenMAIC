@@ -23,12 +23,17 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
-import { toast } from 'sonner';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { cn } from '@/lib/utils/cn';
 import { composerFilesFromClipboard } from '@/lib/workbench/composer-file-transfer';
 import { visibleAttachments } from '@/lib/workbench/composer-attachments';
-import { createWorkbenchSession, type WorkbenchMaterial } from '@/lib/workbench/session-store';
+import type { WorkbenchMaterial } from '@/lib/workbench/session-store';
+import { useErrorToast } from '@/components/error-action';
+import {
+  commandFailureCode,
+  commandFailureText,
+  workbenchSessions,
+} from '@/lib/workbench/session-client';
 import {
   COMPOSER_SEND_ARIA_KEYSHORTCUTS,
   composerKeyEventOf,
@@ -136,6 +141,7 @@ export function ProLaunchPanel({
   onPromptSeedConsumed?: (key: number) => void;
 }) {
   const { t } = useI18n();
+  const errorToast = useErrorToast();
   const [prompt, setPrompt] = useState('');
   const [submitting, setSubmitting] = useState(false);
   /** Invalidates a slow create when this panel is reset or sends again. */
@@ -303,7 +309,6 @@ export function ProLaunchPanel({
     open: mentionMenuOpen,
     enabled: materials.enabled,
     query: mentionQuery,
-    sessionId: null,
     staged: materials.materials,
   });
   const untitledCourse = t('workspace.untitledCourse');
@@ -469,26 +474,26 @@ export function ProLaunchPanel({
     setSubmitting(true);
     const generation = ++requestGeneration.current;
     try {
-      const session = await createWorkbenchSession({
-        prompt: text,
-        ...(materials.materials.length ? { materials: materials.materials } : {}),
-        ...(courseRefs.length ? { courseRefs } : {}),
+      const sessionId = await workbenchSessions.createSession({
+        text,
+        materials: materials.materials,
+        courseRefs,
       });
       // A create that was overtaken (the composer was reset meanwhile) or whose
       // composer left still made a conversation: hand it to the host, which
       // lists it, rather than dropping it unseen.
       if (requestGeneration.current !== generation || left.current) {
-        onSessionCreatedAfterLeaving?.(session.id);
+        onSessionCreatedAfterLeaving?.(sessionId);
         return;
       }
-      if (session.courseRefsAccepted === false) {
-        toast.warning(t('workspace.courseMention.notAccepted'));
-      }
-      onSessionCreated(session.id);
+      onSessionCreated(sessionId);
     } catch (error) {
       if (requestGeneration.current !== generation || left.current) return;
       sending.current = false;
-      toast.error(error instanceof Error ? error.message : t('workbench.launch.createFailed'));
+      errorToast(
+        commandFailureText(error, t, 'workbench.launch.createFailed'),
+        commandFailureCode(error),
+      );
       setSubmitting(false);
     }
   }

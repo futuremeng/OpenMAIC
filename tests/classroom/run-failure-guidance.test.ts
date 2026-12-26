@@ -19,6 +19,8 @@ import { outline, snapshot } from '../generation-run-client/fixtures';
 
 const run = vi.hoisted(() => ({
   view: null as RunView | null,
+  status: 'live',
+  refusalCode: undefined as string | undefined,
   refresh: vi.fn(),
   /** The outlines not produced yet: the first is the pending scene card. */
   generatingOutlines: [] as SceneOutline[],
@@ -26,7 +28,13 @@ const run = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/hooks/use-i18n', () => ({
-  useI18n: () => ({ t: (key: string) => key }),
+  useI18n: () => ({
+    t: (key: string, options?: { defaultValue?: string }) =>
+      // The last one is a sentence of the host's own.
+      ['errors.UNAUTHENTICATED', 'hostErrors:INVALID_CREDENTIAL'].includes(key)
+        ? key
+        : (options?.defaultValue ?? key),
+  }),
 }));
 vi.mock('@/components/stage', () => ({
   Stage: (props: Record<string, unknown>) => {
@@ -63,7 +71,8 @@ vi.mock('@/lib/classroom/load-classroom', () => ({
 vi.mock('@/lib/generation-run-client/use-generation-run', () => ({
   useGenerationRun: (runId: string | null) => ({
     view: runId ? run.view : null,
-    status: runId ? 'live' : 'idle',
+    status: runId ? run.status : 'idle',
+    refusalCode: run.refusalCode,
     refresh: run.refresh,
   }),
 }));
@@ -86,6 +95,7 @@ afterEach(() => {
   document.body.replaceChildren();
   useStageStore.setState(useStageStore.getInitialState());
   run.view = null;
+  run.status = 'live';
   run.generatingOutlines = [];
   run.stageProps = null;
 });
@@ -136,7 +146,7 @@ describe('a paused run’s failure, in its classroom', () => {
     run.generatingOutlines = [outline(4)];
     await renderClassroom();
 
-    expect(run.stageProps?.generationFailureMessage).toBe('generation.quotaExhausted');
+    expect(run.stageProps?.generationFailureMessage).toBe('errors.PROVIDER_QUOTA_EXHAUSTED');
   });
 
   it('shows the adapter’s recovery instruction on the paused scene', async () => {
@@ -159,7 +169,7 @@ describe('a paused run’s failure, in its classroom', () => {
 
     // The same run's guidance follows the pending card once the earlier scene is filled.
     await act(async () => useStageStore.setState({ generatingOutlines: [outline(4)] }));
-    expect(run.stageProps?.generationFailureMessage).toBe('generation.quotaExhausted');
+    expect(run.stageProps?.generationFailureMessage).toBe('errors.PROVIDER_QUOTA_EXHAUSTED');
   });
 
   it('uses the loaded course outlines when the run has no outline snapshot', async () => {
@@ -168,12 +178,10 @@ describe('a paused run’s failure, in its classroom', () => {
     run.generatingOutlines = [outline(4)];
     await renderClassroom();
 
-    expect(run.stageProps?.generationFailureMessage).toBe('generation.quotaExhausted');
+    expect(run.stageProps?.generationFailureMessage).toBe('errors.PROVIDER_QUOTA_EXHAUSTED');
   });
 
   it.each<[string, Partial<NonNullable<RunView['error']>>]>([
-    ['an ordinary failure', { errorCode: 'RATE_LIMITED', statusCode: 429 }],
-    ['the host’s own quota code', { errorCode: 'QUOTA_EXHAUSTED' }],
     ['a stop outside the scenes', { step: 'agents' }],
   ])('gives the stage nothing for %s', async (_case, patch) => {
     run.view = pausedRun(patch);
@@ -187,10 +195,83 @@ describe('a paused run’s failure, in its classroom', () => {
     run.view = pausedRun();
     run.generatingOutlines = [outline(4)];
     const view = await renderClassroom();
-    expect(run.stageProps?.generationFailureMessage).toBe('generation.quotaExhausted');
+    expect(run.stageProps?.generationFailureMessage).toBe('errors.PROVIDER_QUOTA_EXHAUSTED');
 
     run.view = { ...run.view, state: 'generating', error: null };
     await view.rerender();
     expect(run.stageProps?.generationFailureMessage).toBeUndefined();
+  });
+
+  it.each<[string, Partial<NonNullable<RunView['error']>>, string]>([
+    [
+      're-clone guidance',
+      { errorCode: 'QWEN_VC_RECLONE_REQUIRED', message: 'QWEN_VC_RECLONE_REQUIRED' },
+      'generation.qwenCloneNewGenerationHint',
+    ],
+    [
+      'provider quota guidance',
+      { errorCode: 'PROVIDER_QUOTA_EXHAUSTED', message: 'insufficient balance' },
+      'errors.PROVIDER_QUOTA_EXHAUSTED',
+    ],
+    [
+      'provider action message',
+      { errorCode: 'PROVIDER_ACTION_REQUIRED', message: 'Review your account usage.' },
+      'Review your account usage.',
+    ],
+    [
+      'speech failure fallback',
+      { errorCode: 'INTERNAL_ERROR', message: 'narration failed' },
+      'generation.speechFailed',
+    ],
+  ])(
+    'surfaces %s when paused at narration on the matching pending card',
+    async (_label, patch, expected) => {
+      run.view = pausedRun({ step: 'scene:3:narration', ...patch });
+      run.generatingOutlines = [outline(4)];
+      const view = await renderClassroom();
+      expect(run.stageProps?.generationFailureMessage).toBe(expected);
+
+      // Earlier skipped card keeps generic text.
+      run.view = { ...run.view, skippedScenes: { 1: 'invalid response' } };
+      await act(async () =>
+        useStageStore.setState({ generatingOutlines: [outline(2), outline(4)] }),
+      );
+      expect(run.stageProps?.generationFailureMessage).toBeUndefined();
+
+      // Returning to the paused narration card restores guidance.
+      await act(async () => useStageStore.setState({ generatingOutlines: [outline(4)] }));
+      expect(run.stageProps?.generationFailureMessage).toBe(expected);
+
+      // Resuming clears guidance.
+      run.view = { ...run.view, state: 'generating', error: null };
+      await view.rerender();
+      expect(run.stageProps?.generationFailureMessage).toBeUndefined();
+    },
+  );
+});
+
+describe('a course still being generated when the sign-in ends', () => {
+  it.each([
+    ['UNAUTHENTICATED', 'errors.UNAUTHENTICATED'],
+    ['INVALID_CREDENTIAL', 'hostErrors:INVALID_CREDENTIAL'],
+  ])('says so on the next page (%s), and follows the run again on Retry', async (code, said) => {
+    run.view = { ...pausedRun(), state: 'generating', error: null };
+    run.generatingOutlines = [outline(2), outline(3)];
+    const { rerender } = await renderClassroom();
+    expect(useStageStore.getState().failedOutlines).toEqual([]);
+
+    run.status = 'signed-out';
+    run.refusalCode = code;
+    await rerender();
+    expect(run.stageProps?.generationFailureMessage).toBe(said);
+    expect(useStageStore.getState().failedOutlines.map((o) => o.id)).toEqual(['o2']);
+    run.refresh.mockClear();
+    await (run.stageProps?.onRetryOutline as (id: string) => Promise<void>)('o2');
+    expect(run.refresh).toHaveBeenCalledOnce();
+
+    run.status = 'live';
+    await rerender();
+    expect(run.stageProps?.generationFailureMessage).toBeUndefined();
+    expect(useStageStore.getState().failedOutlines).toEqual([]);
   });
 });

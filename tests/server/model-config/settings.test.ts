@@ -711,6 +711,18 @@ describe('applyModelSettingsChange', () => {
     expect(config.providers?.mine).toEqual({ preset: 'openai', apiKey: 'sk-1' });
   });
 
+  it('keeps a custom name when editing the provider', async () => {
+    const provider = { kind: 'provider', id: 'qa', preset: 'openai-compatible' } as const;
+    const saved = await applyModelSettingsChange(null, {
+      ...provider,
+      name: 'QA Service',
+      baseUrl: 'https://1.1.1.1/v1',
+    });
+    const config = await applyModelSettingsChange(saved, { ...provider, models: ['large'] });
+    const view = modelSettingsView({ config, revision: 2, unreadableSecrets: [] });
+    expect(view.providers.find((p) => p.id === 'qa')?.name).toBe('QA Service');
+  });
+
   it('stores declared vision flags with the model list, pruned to it, and keeps catalogue precedence in view', async () => {
     let config = await applyModelSettingsChange(null, {
       kind: 'provider',
@@ -942,7 +954,7 @@ describe('applyModelSettingsChange', () => {
       'course.content.interactive': 'tokendance:cogevol-interactive-0828',
       agent: 'tokendance:deepseek-v4.1-flash',
       tts: 'tokendance:minimax-speech-2.8-turbo',
-      image: 'tokendance:seedream-5.0-lite',
+      image: 'tokendance:seedream-5.0-flash',
       webSearch: 'tokendance',
     });
     // The server's default on llm is a current choice too: the user is asked about it.
@@ -964,7 +976,7 @@ describe('applyModelSettingsChange', () => {
       },
       agent: 'tokendance:deepseek-v4.1-flash',
       tts: 'tokendance:minimax-speech-2.8-turbo',
-      image: 'tokendance:seedream-5.0-lite',
+      image: 'tokendance:seedream-5.0-flash',
       webSearch: 'tokendance',
     });
     const filled = await applyModelSettingsChange(config, { kind: 'slots', set });
@@ -990,7 +1002,7 @@ describe('applyModelSettingsChange', () => {
     expect(tokenPlanAssignments(view, recommendation, 'keep')).toEqual({
       agent: 'tokendance:deepseek-v4.1-flash',
       tts: 'tokendance:minimax-speech-2.8-turbo',
-      image: 'tokendance:seedream-5.0-lite',
+      image: 'tokendance:seedream-5.0-flash',
     });
 
     // Disconnecting frees the slots that named the plan: they follow their parents again.

@@ -25,7 +25,7 @@ import { hexToRgb, rgbToHex } from '../utils/color';
 import { SafeXmlNode } from '../parser/XmlParser';
 import { resolveRelTarget } from '../parser/RelParser';
 import { resolveMediaToUrl } from '../utils/mediaWebConvert';
-import { isAllowedExternalUrl } from '../utils/urlSafety';
+import { resolveHyperlink } from './hyperlink';
 import { lineStyleToBorder, type BorderResult } from './borderMapper';
 import type { AutoFit, Fill, GradientFill, ImageFill, Shadow, Shape, Text } from '../adapter/types';
 
@@ -75,7 +75,7 @@ async function resolveShapeBlipFill(
   const mediaPath = resolveRelTarget(basePath, rel.target);
   const data = ctx.presentation.media.get(mediaPath);
   if (!data) return null;
-  const url = await resolveMediaToUrl(mediaPath, data, ctx.mediaMode, ctx.mediaUrlCache);
+  const url = await resolveMediaToUrl(mediaPath, data, ctx);
   if (!url) return null;
   const opacity = resolveBlipOpacity(blip);
   return { url, opacity };
@@ -698,25 +698,6 @@ function resolveShapeShadow(
   return { h, v, blur: blurPt, color, ...(isInner ? { inset: true } : {}) } as Shadow;
 }
 
-function resolveShapeLink(node: ShapeNodeData, ctx: RenderContext): string | undefined {
-  const h = node.hlinkClick;
-  if (!h) return undefined;
-  const { action, rId } = h;
-  if (action === 'ppaction://hlinksldjump' && rId) {
-    const rel = ctx.slide.rels.get(rId);
-    if (rel) {
-      const match = rel.target.match(/slide(\d+)\.xml/i);
-      if (match) return `#slide-${match[1]}`;
-    }
-  } else if (rId) {
-    const rel = ctx.slide.rels.get(rId);
-    if (rel && rel.targetMode === 'External' && isAllowedExternalUrl(rel.target)) {
-      return rel.target;
-    }
-  }
-  return undefined;
-}
-
 // ---------------------------------------------------------------------------
 // Text / bodyPr helpers (align with ShapeRenderer text overlay)
 // ---------------------------------------------------------------------------
@@ -1138,7 +1119,7 @@ export async function renderShape(
   );
 
   const shadowJson = resolveShapeShadow(node, spPr, ctx);
-  const linkStr = resolveShapeLink(node, ctx);
+  const linkStr = resolveHyperlink(node.hlinkClick, ctx);
 
   const placeholder = node.placeholder;
   const content = node.textBody

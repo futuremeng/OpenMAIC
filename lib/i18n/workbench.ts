@@ -88,11 +88,12 @@ export const workbenchEn = {
      * comma in Chinese, "A, B" everywhere else.
      */
     multiAnswerSeparator: ', ',
+    answeredElsewhere: 'Already answered elsewhere.',
+    answeredElsewhereKept: 'Already answered elsewhere. Your text was not sent.',
   },
   material: {
     remove: 'Remove {{name}}',
     removeFailed: 'Remove failed upload',
-    uploadFailed: 'Could not upload {{name}}. Please try again.',
     fileTooLarge: 'File too large. Compress or split the file and try again.',
     fileTooLargeWithLimit: 'File too large. Please select a file no larger than {{limit}} MB.',
     unsupportedType: 'Unsupported file type. Please choose a supported file.',
@@ -204,11 +205,13 @@ export const workbenchEn = {
       'deep-research': 'Deep research',
       'fact-check': 'Fact Check',
       'feynman-learning': 'Feynman learning',
+      'journal-style': 'Journal Style',
       'k12-core-literacy-planning': 'K-12 core-literacy design',
       'learning-to-learn': 'Learning to Learn',
       'long-form-sitting': 'Long-form lesson planning',
       'lecture-style': 'Masterclass lecture',
       'page-clone': 'Page clone',
+      'papercraft-genui': 'Papercraft GenUI',
       'pptx-import': 'PPT import',
       'predict-observe-explain': 'Inquiry lesson (predict–observe–explain)',
       'pro-editing': 'Professional editing',
@@ -362,6 +365,7 @@ export const workbenchEn = {
       generateImage: 'Generate illustration',
       generateVideo: 'Generate video',
       previewScene: 'Preview page',
+      viewImage: 'View image',
       readCourse: 'Read classroom',
       patchCourse: 'Edit classroom',
       grepCourse: 'Search classroom',
@@ -378,6 +382,7 @@ export const workbenchEn = {
       createStage: 'Create classroom',
       renameStage: 'Rename classroom',
       readStageOutline: 'Read classroom outline',
+      listCourseIssues: 'Check classroom issues',
     },
     chip: {
       seconds: '{{count}} sec',
@@ -458,6 +463,7 @@ export const workbenchEn = {
       generateImage: 'Could not generate illustration',
       generateVideo: 'Could not generate video',
       previewScene: 'Could not generate page preview',
+      viewImage: 'Could not view the image',
       readCourse: 'Could not read the classroom',
       patchCourse: 'Could not edit the classroom',
       grepCourse: 'Could not search the classroom',
@@ -472,6 +478,7 @@ export const workbenchEn = {
       createStage: 'Could not create the classroom',
       renameStage: 'Could not rename the classroom',
       readStageOutline: 'Could not read the classroom outline',
+      listCourseIssues: 'Could not check the classroom for issues',
       generic: 'Tool call failed',
     },
     progress: {
@@ -553,11 +560,12 @@ export const workbenchZh = {
     inFormBelow: '在下方表单里回答',
     inPreview: '在右侧预览中回答',
     multiAnswerSeparator: '、',
+    answeredElsewhere: '问题已在别处回答。',
+    answeredElsewhereKept: '问题已在别处回答，这条没有发送。',
   },
   material: {
     remove: '移除 {{name}}',
     removeFailed: '移除上传失败材料',
-    uploadFailed: '{{name}} 上传失败，请重试',
     fileTooLarge: '文件过大，请压缩或拆分后重试。',
     fileTooLargeWithLimit: '文件过大，请选择不超过 {{limit}}MB 的文件。',
     unsupportedType: '不支持此文件类型，请选择受支持的文件。',
@@ -652,11 +660,13 @@ export const workbenchZh = {
       'deep-research': '深度调研',
       'fact-check': '事实核查',
       'feynman-learning': '费曼学习法',
+      'journal-style': '手帐风',
       'k12-core-literacy-planning': '核心素养教学设计',
       'learning-to-learn': '学会学习（Learning to Learn）',
       'long-form-sitting': '长课规划',
       'lecture-style': '大师讲授',
       'page-clone': '页面克隆',
+      'papercraft-genui': '纸雕 GenUI',
       'pptx-import': 'PPT 导入',
       'predict-observe-explain': '探究课（预测—观察—解释）',
       'pro-editing': '专业编辑',
@@ -797,6 +807,7 @@ export const workbenchZh = {
       generateImage: '生成插图',
       generateVideo: '生成视频',
       previewScene: '预览页面',
+      viewImage: '查看图片',
       readCourse: '读取课堂',
       patchCourse: '编辑课堂',
       grepCourse: '搜索课堂',
@@ -813,6 +824,7 @@ export const workbenchZh = {
       createStage: '新建课堂',
       renameStage: '重命名课堂',
       readStageOutline: '读取课堂大纲',
+      listCourseIssues: '检查课堂问题',
     },
     chip: {
       seconds: '{{count}} 秒',
@@ -893,6 +905,7 @@ export const workbenchZh = {
       generateImage: '插图没能生成',
       generateVideo: '视频没能生成',
       previewScene: '页面截图没能生成',
+      viewImage: '没能查看图片',
       readCourse: '读取课堂失败',
       patchCourse: '课堂没能改好',
       grepCourse: '搜索课堂失败',
@@ -907,6 +920,7 @@ export const workbenchZh = {
       createStage: '课堂没能建好',
       renameStage: '课堂没能改名',
       readStageOutline: '课堂大纲没能读出来',
+      listCourseIssues: '课堂问题没能查出来',
       generic: '调用失败',
     },
     progress: {
@@ -1014,7 +1028,7 @@ export function createWorkbenchTranslator(locale: string): WorkbenchTranslator {
   return (key, options) => {
     const path = key.replace(/^workbench\./, '').split('.');
     const value = readPath(resource, path);
-    if (typeof value !== 'string') return key;
+    if (typeof value !== 'string') return String(options?.defaultValue ?? key);
     return value.replace(/{{(\w+)}}/g, (_, name: string) => String(options?.[name] ?? ''));
   };
 }

@@ -2,7 +2,7 @@ import JSZip from 'jszip';
 import { DOMParser } from 'linkedom';
 import { describe, expect, it } from 'vitest';
 import type { PPTLatexElement, Slide } from '@openmaic/dsl';
-import { buildPptxBlob } from '@/lib/export/use-export-pptx';
+import { exportPptx } from '@openmaic/exporter/pptx';
 import { LONG_DERIVATION_FORMULAS } from './fixtures/long-formula-derivation';
 
 const RATIO_PX2_INCH = 96;
@@ -46,21 +46,18 @@ describe('PPTX block formula frames (#1905)', () => {
   it.each(Object.entries(LONG_DERIVATION_FORMULAS))(
     'exports %s as one no-wrap equation frame the width of the element',
     async (_name, latex) => {
-      const blob = await buildPptxBlob(
-        [latexSlide(latex)],
-        [],
-        0.5625,
-        960,
-        RATIO_PX2_INCH,
-        96 / 72,
-      );
+      const blob = await exportPptx([latexSlide(latex)]);
       const xml = await (await JSZip.loadAsync(await blob.arrayBuffer()))
         .file('ppt/slides/slide1.xml')!
         .async('string');
       const doc = new DOMParser().parseFromString(xml, 'text/xml') as unknown as Document;
 
-      // One equation shape. The formula is not rewritten into manual OMML breaks.
-      expect(doc.getElementsByTagName('a14:m')).toHaveLength(1);
+      // One equation shape, the same in the choice (PowerPoint) and in the
+      // fallback (LibreOffice). The formula is not rewritten into manual OMML breaks.
+      expect(doc.getElementsByTagName('a14:m')).toHaveLength(2);
+      const fallback = doc.getElementsByTagName('mc:Fallback')[0];
+      expect(fallback.getElementsByTagName('a14:m')).toHaveLength(1);
+      expect(xml).not.toContain('[Formula]');
       expect(xml).not.toContain('<m:brk');
       expect(xml).toContain('<m:oMath');
 

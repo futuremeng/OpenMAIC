@@ -12,13 +12,13 @@
  * matters is "never two mounted copies", not "one module".
  *
  * The workspace's My courses page reads `classrooms` from this same hook rather
- * than firing its own `GET /api/stages`: two fetches of the same list can
+ * than asking for the course list itself: two fetches of the same list can
  * disagree, and the page, the classroom tabs and the `@` picker must not.
  *
  * The reference (live deployment) also renders the Discover/featured feed
  * through this hook and branches on `isLiveMode`. This workspace is
- * self-deploy and single-owner: `listStages` reads the owner's library,
- * every course is the user's own (`isOwner` is absent), and there is no
+ * self-deploy: `listStages` reads the owner's library, where only a course a
+ * library provider added is not the user's own (`isOwner: false`), and there is no
  * Discover feed to render — the workspace's discover-only mode therefore
  * leaves the feed slot empty, exactly as the reference does outside live mode.
  */
@@ -27,6 +27,7 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from 'rea
 import { toast } from 'sonner';
 import { useAccessCodeGateOpen } from '@/components/access-code-guard';
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { useLibraryRecovery } from '@/lib/hooks/use-library-recovery';
 import { createLogger } from '@/lib/logger';
 import { useMediaGenerationStore } from '@/lib/store/media-generation';
 import {
@@ -35,13 +36,18 @@ import {
   listFolders,
   createFolder,
   setStageFolder,
+  LIBRARY_CHANGED_EVENT,
   type StageListItem,
 } from '@/lib/utils/stage-storage';
 import type { FolderRecord } from '@/lib/types/folder';
 import { useImportClassroom } from '@/lib/import/use-import-classroom';
+import { watchOwnerNotifications } from '@/lib/owner-notifications-client';
 import { createCoalescedLatestLoader } from '@/lib/workbench/course-discovery-sync';
 
 const log = createLogger('HomeDiscovery');
+
+/** How long changes made elsewhere gather before the lists are read again. */
+export const LIBRARY_SETTLE_MS = 1_000;
 
 export type HomeDiscoveryState = 'loading' | 'ready' | 'error';
 
@@ -63,16 +69,13 @@ export interface HomeDiscoveryOptions {
   readonly mode?: HomeDiscoveryMode;
 }
 
-/** The subset of `StageListItem` the workspace reads. */
-export interface DiscoveryCourse extends StageListItem {
-  /** `false` = saved from Discover; `true`/absent = the user's own. */
-  readonly isOwner?: boolean;
-}
+/** A course as the workspace reads it. */
+export type DiscoveryCourse = StageListItem;
 
 export interface HomeDiscovery {
   /** The user's classrooms, in the API's own order (newest-first is a view concern). */
   readonly classrooms: DiscoveryCourse[];
-  /** Where `classrooms` is. */
+  /** Where `classrooms` is; `error` until a read works, once the first one failed. */
   readonly state: HomeDiscoveryState;
   /**
    * Where `folders` is, separately from `state`: the two lists load in
@@ -108,14 +111,18 @@ export function useHomeDiscovery({
 }: HomeDiscoveryOptions = {}): HomeDiscovery {
   const { t } = useI18n();
   const [classrooms, setClassrooms] = useState<DiscoveryCourse[]>([]);
+  const classroomsRef = useRef(classrooms);
+  useEffect(() => {
+    classroomsRef.current = classrooms;
+  }, [classrooms]);
   const [state, setState] = useState<HomeDiscoveryState>('loading');
-  const stateRef = useRef<HomeDiscoveryState>('loading');
 
   // Course folders — folder navigation and the new-folder dialog ride along so
   // both home shells share one folder data layer.
   const [folders, setFolders] = useState<FolderRecord[]>([]);
   const [foldersState, setFoldersState] = useState<HomeDiscoveryState>('loading');
-  const foldersStateRef = useRef<HomeDiscoveryState>('loading');
+  /** Whether the last read of either list failed, also of one that is ready. */
+  const [failedReads, setFailedReads] = useState({ courses: false, folders: false });
 
   // One coalesced loader per list, created lazily on first use (not during
   // render). A response is committed only when no newer request was made while
@@ -127,18 +134,14 @@ export function useHomeDiscovery({
         load: listStages,
         commit: (list) => {
           setClassrooms(list);
-          stateRef.current = 'ready';
           setState('ready');
+          setFailedReads((prev) => ({ ...prev, courses: false }));
         },
         fail: (err) => {
           log.error('Failed to load classrooms:', err);
-          // A background reconciliation must not replace an already-usable tree
-          // with error chrome because of one transient read failure. Initial
-          // loading and explicit retries still surface the persistence error.
-          if (stateRef.current === 'ready') return;
-          stateRef.current = 'error';
-          setState('error');
-          toast.error('Persistence is unavailable. Saved classrooms could not be loaded.');
+          // A list that was read stays: only one that never was is an error.
+          setState((prev) => (prev === 'ready' ? prev : 'error'));
+          setFailedReads((prev) => ({ ...prev, courses: true }));
         },
       });
     }
@@ -152,16 +155,13 @@ export function useHomeDiscovery({
         load: listFolders,
         commit: (list) => {
           setFolders(list);
-          foldersStateRef.current = 'ready';
           setFoldersState('ready');
+          setFailedReads((prev) => ({ ...prev, folders: false }));
         },
         fail: (err) => {
           log.error('Failed to load folders:', err);
-          // As with the courses: a failed background read keeps the last
-          // authoritative list (and its state); only a first load fails.
-          if (foldersStateRef.current === 'ready') return;
-          foldersStateRef.current = 'error';
-          setFoldersState('error');
+          setFoldersState((prev) => (prev === 'ready' ? prev : 'error'));
+          setFailedReads((prev) => ({ ...prev, folders: true }));
         },
       });
     }
@@ -169,35 +169,23 @@ export function useHomeDiscovery({
   }, []);
 
   const reload = useCallback(async () => {
-    // Keep an already-usable tree visible during background reconciliation;
-    // only a retry from the error state needs to return to loading chrome.
-    if (stateRef.current === 'error') {
-      stateRef.current = 'loading';
-      setState('loading');
-    }
-    if (foldersStateRef.current === 'error') {
-      foldersStateRef.current = 'loading';
-      setFoldersState('loading');
-    }
     await Promise.all([loadClassrooms(), loadFolders()]);
   }, [loadClassrooms, loadFolders]);
 
-  // ZIP import. This build has no folder navigation (courses live in the
-  // workspace's nav tree), so an import lands unfiled; the list refresh below
-  // is the whole follow-up.
-  const {
-    importing: isImporting,
-    fileInputRef: importFileInputRef,
-    triggerFileSelect,
-    handleFileChange: handleImportFileChange,
-  } = useImportClassroom(async () => {
-    // The import hook already toasts success; refresh the authoritative list
-    // so the new course appears in every shell reading it.
-    await loadClassrooms();
+  useLibraryRecovery({
+    failed: failedReads.courses || failedReads.folders,
+    shown: state === 'ready',
+    read: reload,
   });
-  const triggerImport = () => {
-    triggerFileSelect();
-  };
+
+  // This build has no folder navigation (courses live in the workspace's nav
+  // tree), so an imported course lands unfiled.
+  const {
+    importing,
+    fileInputRef: importFileInputRef,
+    triggerFileSelect: triggerImport,
+    handleFileChange: handleImportFileChange,
+  } = useImportClassroom();
 
   // Behind an access-code gate these reads are refused (401) until the code
   // is accepted, and a refused first load would surface as a persistence
@@ -214,16 +202,55 @@ export function useHomeDiscovery({
 
     void Promise.all([loadClassrooms(), loadFolders()]);
 
-    const onAuthChange = () => {
+    const onLibraryChanged = () => {
       void loadClassrooms();
       void loadFolders();
     };
-    window.addEventListener('auth-change', onAuthChange);
-    return () => window.removeEventListener('auth-change', onAuthChange);
+    window.addEventListener('auth-change', onLibraryChanged);
+    // A course package was imported, or what this browser stored earlier.
+    window.addEventListener(LIBRARY_CHANGED_EVENT, onLibraryChanged);
+    return () => {
+      window.removeEventListener('auth-change', onLibraryChanged);
+      window.removeEventListener(LIBRARY_CHANGED_EVENT, onLibraryChanged);
+    };
   }, [gateOpen, loadClassrooms, loadFolders]);
+
+  // What another window, the command line or the agent changes. A hidden page
+  // reads once it is looked at again.
+  useEffect(() => {
+    if (!gateOpen) return;
+    let stale = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const read = () => {
+      timer = null;
+      if (document.hidden) return;
+      stale = false;
+      void reload();
+    };
+    const announced = () => {
+      stale = true;
+      timer ??= setTimeout(read, LIBRARY_SETTLE_MS);
+    };
+    const onVisibility = () => {
+      if (stale) announced();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    const notifications = watchOwnerNotifications({
+      onCaughtUp: announced,
+      onChange: ({ type }) => {
+        if (type === 'course' || type === 'folder') announced();
+      },
+    });
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      notifications.close();
+      if (timer) clearTimeout(timer);
+    };
+  }, [gateOpen, reload]);
 
   const deleteCourse = useCallback(
     async (id: string): Promise<boolean> => {
+      const removed = classroomsRef.current.find((course) => course.id === id);
       setClassrooms((prev) => prev.filter((course) => course.id !== id));
       try {
         await deleteStageData(id);
@@ -234,6 +261,10 @@ export function useHomeDiscovery({
       } catch (err) {
         log.error('Failed to delete classroom:', err);
         toast.error(t('workspace.deleteFailed'));
+        // Back before the read below, which may fail for the same reason.
+        if (removed) {
+          setClassrooms((prev) => (prev.some((c) => c.id === id) ? prev : [...prev, removed]));
+        }
         await loadClassrooms();
         return false;
       }
@@ -268,7 +299,7 @@ export function useHomeDiscovery({
     <input
       ref={importFileInputRef}
       type="file"
-      accept=".zip"
+      accept=".zip,.pptx"
       className="hidden"
       onChange={handleImportFileChange}
     />
@@ -281,7 +312,7 @@ export function useHomeDiscovery({
     reload,
     importInput,
     triggerImport,
-    importing: isImporting,
+    importing,
     folders,
     createFolder: handleCreateFolder,
     moveCourse: handleMoveCourse,

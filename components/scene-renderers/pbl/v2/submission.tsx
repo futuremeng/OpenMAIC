@@ -78,9 +78,13 @@ import {
   taskEvaluationCanComplete,
 } from '@/lib/pbl/v2/operations/kernel/task-completion';
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { courseHeader } from '@/lib/service-course';
+import { useStageStore } from '@/lib/store/stage';
 import i18n from '@/lib/i18n/config';
 import {
   assertNotStreamError,
+  localizeStreamError,
+  refusedStream,
   isToleratedReactionStreamError,
   type StreamStatus,
 } from './use-instructor-stream';
@@ -363,7 +367,7 @@ export function PBLV2SubmissionPanel({
   // Surfaced when the post-submit evaluation stream fails (HTTP non-2xx /
   // no body / SSE error), so the learner isn't left with a silent "已提交"
   // and no evaluation, guidance or progress.
-  const [evalError, setEvalError] = useState<string | null>(null);
+  const [evalError, setEvalError] = useState<unknown>(null);
 
   // Download the original uploaded file. Non-text uploads (PDF) keep the
   // original at `fileUrl` (object storage) — download straight from there.
@@ -449,7 +453,10 @@ export function PBLV2SubmissionPanel({
           draft,
         });
         // The server runs the workspace's classroom model.
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          ...courseHeader(useStageStore.getState().stage?.id),
+        };
         try {
           const stored = localStorage.getItem('locale');
           if (stored) headers['x-user-locale'] = stored;
@@ -461,11 +468,8 @@ export function PBLV2SubmissionPanel({
           headers,
           body: JSON.stringify(body),
         });
+        if (!res.ok) throw await refusedStream(res);
         if (!res.body) throw new Error('Response has no readable body.');
-        if (!res.ok) {
-          const text = await res.text();
-          throw new Error(`HTTP ${res.status}: ${text.slice(0, 400)}`);
-        }
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
@@ -599,7 +603,7 @@ export function PBLV2SubmissionPanel({
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error('[PBL v2] task evaluation failed:', msg);
-      setEvalError(msg);
+      setEvalError(e);
     } finally {
       setEvaluating(false);
       onInstructorStreamingChange?.(false);
@@ -675,12 +679,12 @@ export function PBLV2SubmissionPanel({
                 {t('pbl.v2.submission.submittedCount', { count: existing.length })}
               </div>
             )}
-            {evalError && (
+            {evalError != null && (
               <div
                 role="alert"
                 className="mt-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-[11px] leading-snug text-destructive"
               >
-                {t('pbl.v2.submission.evalFailed', { error: evalError })}
+                {localizeStreamError(evalError, t, 'pbl.v2.submission.evalFailed')}
               </div>
             )}
           </div>
@@ -1023,11 +1027,8 @@ function SubmissionModal({
         // Keep any caption the learner already typed (don't clobber it).
       } catch (e) {
         if (ac.signal.aborted) return;
-        setError(
-          t('pbl.v2.submission.imageUploadFailed', {
-            error: e instanceof Error ? e.message : String(e),
-          }),
-        );
+        console.error('[PBL v2] imageUploadFailed:', e);
+        setError(t('pbl.v2.submission.imageUploadFailed'));
       } finally {
         if (!ac.signal.aborted) setUploading(false);
       }
@@ -1042,7 +1043,12 @@ function SubmissionModal({
       try {
         const fd = new FormData();
         fd.append('pdf', file);
-        const res = await fetch('/api/parse-pdf', { method: 'POST', body: fd, signal: ac.signal });
+        const res = await fetch('/api/parse-pdf', {
+          method: 'POST',
+          headers: courseHeader(useStageStore.getState().stage?.id),
+          body: fd,
+          signal: ac.signal,
+        });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         if (ac.signal.aborted) return;
@@ -1061,11 +1067,8 @@ function SubmissionModal({
         setFileUrl(url ?? undefined);
       } catch (e) {
         if (ac.signal.aborted) return;
-        setError(
-          t('pbl.v2.submission.parsePdfFailed', {
-            error: e instanceof Error ? e.message : String(e),
-          }),
-        );
+        console.error('[PBL v2] parsePdfFailed:', e);
+        setError(t('pbl.v2.submission.parsePdfFailed'));
       } finally {
         if (!ac.signal.aborted) setParsing(false);
       }
@@ -1083,11 +1086,8 @@ function SubmissionModal({
       setMimeType(file.type || '');
       setFileUrl(undefined);
     } catch (e) {
-      setError(
-        t('pbl.v2.submission.readFileFailed', {
-          error: e instanceof Error ? e.message : String(e),
-        }),
-      );
+      console.error('[PBL v2] readFileFailed:', e);
+      setError(t('pbl.v2.submission.readFileFailed'));
     }
   };
 
@@ -1155,7 +1155,8 @@ function SubmissionModal({
           fileUrl: fileUrl || undefined,
         });
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
+        console.error('[PBL v2] submitFailed:', e);
+        setError(t('pbl.v2.submission.submitFailed'));
         setBusy(false);
       }
     });

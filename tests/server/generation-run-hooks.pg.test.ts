@@ -30,18 +30,18 @@ import {
   claimNextGenerationRun,
   confirmGenerationRunOutline,
   createGenerationRun,
+  generateRunId,
   readGenerationRun,
   readGenerationRunEvents,
   resetGenerationRunSchemaForTests,
   retryGenerationRun,
 } from '@/lib/server/generation/run/store';
 import type { GenerationRunInput } from '@/lib/server/generation/run/types';
-import { setMaterialByteStoreForTests } from '@/lib/server/materials/bytes';
-import { runNextOwnerMaterialExtraction } from '@/lib/server/materials/extraction';
 import { setDeploymentConfigForTests } from '@/lib/server/model-config/runtime';
 import type { SceneOutline } from '@/lib/types/generation';
-import type { ParsedPdfContent } from '@/lib/types/pdf';
 import type { Scene } from '@/lib/types/stage';
+
+import { startTestRuntime } from '../helpers/web-runtime';
 
 const contractUrl = process.env.PG_CONTRACT_URL;
 const TEST_SCHEMA = 'openmaic_generation_run_hooks_test';
@@ -201,7 +201,7 @@ const MODEL_CONFIG = {
 describe.skipIf(!contractUrl)('generation run hooks on PostgreSQL', () => {
   let admin: Pool;
   let pool: Pool;
-  const bytes = new Map<string, Buffer>();
+  let runtime: Awaited<ReturnType<typeof startTestRuntime>>;
   const previousEnv = {
     DATABASE_URL: process.env.DATABASE_URL,
     ASSET_S3_BUCKET: process.env.ASSET_S3_BUCKET,
@@ -218,17 +218,7 @@ describe.skipIf(!contractUrl)('generation run hooks on PostgreSQL', () => {
     process.env.ASSET_S3_BUCKET = '';
     resetGenerationRunSchemaForTests();
     await getServerPersistenceProvider(databaseUrl, () => pool);
-    setMaterialByteStoreForTests({
-      put: async (key, body) => {
-        bytes.set(key, Buffer.from(await new Response(body as BodyInit).arrayBuffer()));
-      },
-      get: async (key) => bytes.get(key)!,
-      delete: async (key) => void bytes.delete(key),
-      deletePrefix: async (prefix: string) => {
-        for (const key of [...bytes.keys()]) if (key.startsWith(prefix)) bytes.delete(key);
-      },
-      list: async () => [],
-    });
+    runtime = await startTestRuntime();
   });
 
   beforeEach(() => {
@@ -243,9 +233,9 @@ describe.skipIf(!contractUrl)('generation run hooks on PostgreSQL', () => {
   });
 
   afterAll(async () => {
+    await runtime.close();
     await stopAgentEventNotifyBus();
     setDeploymentConfigForTests();
-    setMaterialByteStoreForTests(null);
     for (const [name, value] of Object.entries(previousEnv)) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
@@ -320,8 +310,9 @@ describe.skipIf(!contractUrl)('generation run hooks on PostgreSQL', () => {
     host({
       authorizeStart: async (context) => {
         calls.push(context);
-        // The create transaction: what the host writes here commits with the run.
-        await context.tx.query('SELECT 1');
+        // Before the create, and with nothing of core's to write with.
+        expect(await readGenerationRun(context.runId, OWNER)).toBeNull();
+        expect(context).not.toHaveProperty('tx');
         return { allow: true, attributes: { plan: 'gold-plan', origin: context.origin } };
       },
     });
@@ -360,7 +351,7 @@ describe.skipIf(!contractUrl)('generation run hooks on PostgreSQL', () => {
       origin: 'generate-classroom',
     });
 
-    // The owner's run limit refuses first: the host is not asked about it.
+    // The owner's run limit is the installation's when the host gives none.
     const active = await pool.query<{ n: string }>(
       `SELECT count(*) AS n FROM generation_runs
         WHERE owner_id = $1 AND state IN ('preparing', 'outlining', 'generating')`,
@@ -369,7 +360,8 @@ describe.skipIf(!contractUrl)('generation run hooks on PostgreSQL', () => {
     process.env.OPENMAIC_MAX_ACTIVE_RUNS_PER_OWNER = active.rows[0]!.n;
     const limited = await post('/api/generation-runs', { requirement: 'Over the limit' });
     expect(limited.status).toBe(429);
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
+    expect(await readGenerationRun(calls[2]!.runId, OWNER)).toBeNull();
   });
 
   it("answers a refused start with the host's status, code and headers, and creates no run", async () => {
@@ -394,6 +386,61 @@ describe.skipIf(!contractUrl)('generation run hooks on PostgreSQL', () => {
     }
     expect(authorizeStart).toHaveBeenCalledTimes(2);
     expect(await runCount()).toBe(before);
+  });
+
+  it('creates no run when the host throws or does not answer in time', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const answers: (() => Promise<never>)[] = [
+      async () => {
+        throw new Error('postgres://host:secret@db');
+      },
+      () => {
+        queueMicrotask(() => vi.advanceTimersByTime(5_000));
+        return new Promise<never>(() => {});
+      },
+    ];
+    host({ authorizeStart: () => answers.shift()!() });
+    const before = await runCount();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      while (answers.length > 0) {
+        const failed = await post('/api/generate-classroom', { requirement: 'Unanswered' });
+        expect(failed.status).toBe(500);
+        expect(await failed.json()).toMatchObject({
+          errorCode: 'INTERNAL_ERROR',
+          error: expect.stringContaining('Nothing was started'),
+        });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await runCount()).toBe(before);
+  });
+
+  it('refuses a start whose limit was reached while the host was asked', async () => {
+    const active = await pool.query<{ n: string }>(
+      `SELECT count(*) AS n FROM generation_runs
+        WHERE owner_id = $1 AND state IN ('preparing', 'outlining', 'generating')`,
+      [OWNER],
+    );
+    process.env.OPENMAIC_MAX_ACTIVE_RUNS_PER_OWNER = String(Number(active.rows[0]!.n) + 1);
+    let announced: string | undefined;
+    host({
+      authorizeStart: async ({ runId }) => {
+        announced = runId;
+        // Another start of the owner takes the last place: nothing is locked meanwhile.
+        await createGenerationRun(OWNER, runInput(), {
+          id: generateRunId(),
+          maxActiveRunsPerOwner: 50,
+          maxWaitingRunsPerOwner: 50,
+        });
+        return { allow: true };
+      },
+    });
+    const refused = await post('/api/generation-runs', { requirement: 'Too late' });
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toMatchObject({ errorCode: 'ACTIVE_RUN_LIMIT' });
+    expect(await readGenerationRun(announced!, OWNER)).toBeNull();
   });
 
   it('hands the attributes to every execution, in its context, a takeover included', async () => {
@@ -469,6 +516,7 @@ describe.skipIf(!contractUrl)('generation run hooks on PostgreSQL', () => {
       },
     });
     const run = await createGenerationRun(OWNER, runInput(), {
+      id: generateRunId(),
       maxActiveRunsPerOwner: 50,
       maxWaitingRunsPerOwner: 50,
     });
@@ -523,6 +571,7 @@ describe.skipIf(!contractUrl)('generation run hooks on PostgreSQL', () => {
     });
     const { services, seen } = fakeServices();
     const run = await createGenerationRun(OWNER, runInput(), {
+      id: generateRunId(),
       maxActiveRunsPerOwner: 50,
       maxWaitingRunsPerOwner: 50,
     });
@@ -608,6 +657,7 @@ describe.skipIf(!contractUrl)('generation run hooks on PostgreSQL', () => {
       },
     });
     const run = await createGenerationRun(OWNER, runInput(), {
+      id: generateRunId(),
       maxActiveRunsPerOwner: 50,
       maxWaitingRunsPerOwner: 50,
     });
@@ -632,6 +682,7 @@ describe.skipIf(!contractUrl)('generation run hooks on PostgreSQL', () => {
     const events: GenerationRunHookEvent[] = [];
     const { executions } = host({ onRunEvent: (event) => void events.push(event) });
     const run = await createGenerationRun(anonymous, runInput(), {
+      id: generateRunId(),
       maxActiveRunsPerOwner: 50,
       maxWaitingRunsPerOwner: 50,
     });
@@ -658,75 +709,5 @@ describe.skipIf(!contractUrl)('generation run hooks on PostgreSQL', () => {
       ['scene-appended', anonymous, account],
       ['completed', anonymous, account],
     ]);
-  });
-
-  it("runs a material's background extraction in the host's context, or fails it", async () => {
-    const { executions } = host({
-      classifyFailure: (error) =>
-        error instanceof QuotaError
-          ? { errorCode: 'QUOTA_EXHAUSTED', retryable: false }
-          : undefined,
-    });
-    const { POST } = await import('@/app/api/materials/route');
-    const upload = async (text: string) => {
-      const response = await POST(
-        new NextRequest('http://localhost/api/materials', {
-          method: 'POST',
-          headers: {
-            ...cookie(OWNER_COOKIE),
-            'content-type': 'text/markdown',
-            'x-material-filename': `${text}.md`,
-          },
-          body: text,
-        }),
-      );
-      expect(response.status).toBe(201);
-      return ((await response.json()) as { materialId: string }).materialId;
-    };
-    const inScope: Array<GenerationExecutionContext | undefined> = [];
-    let analyze = async (): Promise<ParsedPdfContent> => {
-      inScope.push(scope.getStore());
-      return { text: 'extracted', images: [], metadata: { pageCount: 1 } } as ParsedPdfContent;
-    };
-    const extractNext = () =>
-      runNextOwnerMaterialExtraction('extractor', {
-        leaseTtlMs: 60_000,
-        heartbeatIntervalMs: 1000,
-        perOwnerLimit: 10,
-        services: async () => ({ document: null, documentStatus: 'unassigned' }),
-        analyze: () => analyze(),
-      });
-    const extraction = async (materialId: string) => {
-      const row = await pool.query<{ extraction: Record<string, unknown> }>(
-        'SELECT extraction FROM owner_material WHERE id = $1',
-        [materialId],
-      );
-      return row.rows[0]!.extraction;
-    };
-
-    const ready = await upload('ready');
-    expect(await extractNext()).toBe(true);
-    expect(await extraction(ready)).toMatchObject({ status: 'ready' });
-    expect(executions).toEqual([
-      {
-        kind: 'material-extraction',
-        materialId: ready,
-        ownerId: OWNER,
-        currentOwnerId: OWNER,
-      },
-    ]);
-    expect(inScope).toEqual([executions[0]]);
-
-    // A host failure inside the extraction fails it with the host's code.
-    analyze = async () => {
-      throw new QuotaError();
-    };
-    const failed = await upload('failed');
-    expect(await extractNext()).toBe(true);
-    expect(await extraction(failed)).toMatchObject({
-      status: 'failed',
-      errorCode: 'QUOTA_EXHAUSTED',
-      retryable: false,
-    });
   });
 });

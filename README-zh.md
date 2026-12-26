@@ -104,9 +104,10 @@ https://github.com/user-attachments/assets/f4a2f1be-6615-4330-aea1-b86ccf42045e
 
 ### 环境要求
 
-- **Node.js** >= 22.19
+- **Node.js** >= 24
 - **pnpm** >= 10
-- **PostgreSQL** 16——课程保存在服务端。本地开发可用 `pnpm db:up` 在 Docker 中启动一个。
+
+不需要先装数据库：macOS、Linux（glibc）和 Windows（x64）在 `pnpm install` 时会自动装好。Alpine Linux 和 ARM 版 Windows 请使用[自己的数据库](#你的数据)或 [Docker](#docker-部署)。
 
 ### 1. 克隆 & 安装
 
@@ -225,35 +226,72 @@ Bedrock 使用 AWS 环境凭证或 AWS SDK 凭证链，区域取自 `BEDROCK_REG
 
 </details>
 
-### 3. 启动数据库
-
-```bash
-pnpm db:up
-```
-
-然后取消 `.env.local` 中本地 `DATABASE_URL` 这一行的注释。如果启动数据库时通过 `OPENMAIC_DB_PORT` 指定了其他端口，请把连接地址的端口改成相同的值：
-
-```env
-DATABASE_URL=postgres://openmaic:openmaic-dev@127.0.0.1:5432/openmaic
-```
-
-`pnpm db:up` 会在 `127.0.0.1:5432` 上启动一个开发用 PostgreSQL（可用 `OPENMAIC_DB_PORT` 换端口）。它是单独的 Compose 项目 `openmaic-dev-db`（本机所有检出共用），有自己的容器和数据卷，不会影响 `docker compose up` 栈的数据库。`pnpm db:down` 停止它并保留数据。也可以使用任何其他 PostgreSQL。
-
-### 4. 启动
+### 3. 启动
 
 ```bash
 pnpm dev
 ```
 
-打开 **http://localhost:9000** 开始学习！未设置 `DATABASE_URL` 时服务会拒绝启动，并提示如何提供（见[服务端持久化](#服务端持久化postgresql)）。
+打开终端里显示的地址 **http://127.0.0.1:9000** 开始学习！首次启动会为这份检出创建一个数据库，以后启动会继续使用它。
 
-### 5. 生产环境构建
+#### 你的数据
+
+每次启动都会显示数据库的位置，例如 `~/.openmaic/local/<id>/instance`。它和这份检出绑定，请不要移动检出目录。
+
+- **备份。** 用 Ctrl-C 停止 OpenMAIC，然后复制数据库和检出目录下的 `data`：
+
+  ```bash
+  mkdir ~/openmaic-backup
+  cp -Rp ~/.openmaic/local/<id> data ~/openmaic-backup/
+  ```
+
+- **恢复。** 停止 OpenMAIC，在同一台电脑上把这两个目录放回原处。
+- **换成自己的数据库。** 在 `.env.local` 中把 `DATABASE_URL` 设为一个 PostgreSQL 16 数据库。之后 OpenMAIC 不会再碰自带的数据库；删掉这一行就会换回来。课程不会自动搬过去：请先把每门课导出为课堂 ZIP，换好后再导入。
+
+  ```env
+  DATABASE_URL=postgres://user:password@127.0.0.1:5432/openmaic
+  ```
+
+`pnpm db:up` 会用 Docker 启动一个这样的开发数据库，地址是 `127.0.0.1:5432`（可用 `OPENMAIC_DB_PORT` 换端口）。取消 `.env.local` 中本地 `DATABASE_URL` 这一行的注释即可使用。它是单独的 Compose 项目 `openmaic-dev-db`（本机所有检出共用），有自己的容器和数据卷，不会影响 `docker compose up` 栈的数据库。`pnpm db:down` 停止它并保留数据。
+
+### 4. 生产环境构建
 
 ```bash
-pnpm build && DATABASE_URL=postgres://... pnpm start
+pnpm build && pnpm start
 ```
 
+没有设置 `DATABASE_URL` 时，它和 `pnpm dev` 使用同一个数据库，只供你在这台电脑上使用。给其他人使用的服务器需要设置 `DATABASE_URL`。
+
 请让服务作为常驻进程运行（进程管理器或容器）：课程生成在其中进行，浏览器离开页面后仍会继续。必需配置和从 1.1.x 升级的步骤见[部署指南](packages/docs/content/docs/deployment.zh-cn.mdx)。
+
+### Windows
+
+以上步骤在 Windows 上同样适用（在 Windows 11 x64 上测试过），只有下面几处不同。命令按 PowerShell 写，系统自带的 Windows PowerShell 5.1 也能用。
+
+- **复制示例文件**：PowerShell 里可以直接用 `cp`，命令提示符（cmd）里请用 `copy`。
+- **数据库**：首次启动时会创建，可能需要一两分钟。数据库程序没有签名，如果被 Windows 拦截，请使用[自己的数据库](#你的数据)。
+- **备份**：停止 OpenMAIC，然后复制同样的两个目录：
+
+  ```powershell
+  mkdir ~\openmaic-backup
+  cp -Recurse ~\.openmaic\local\<id>, data ~\openmaic-backup
+  ```
+
+- **生产环境构建**：依次执行这两条命令：
+
+  ```powershell
+  pnpm build
+  pnpm start
+  ```
+
+- **生成随机密钥**：文档中写着 `openssl rand -base64 48` 的地方，改用：
+
+  ```powershell
+  node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
+  ```
+
+- **提示“无法加载文件 pnpm.ps1，因为在此系统上禁止运行脚本”**：把 `pnpm` 换成 `pnpm.cmd`。
+- **保存命令输出或用管道传给别的命令时中文乱码**：先在该窗口执行 `[Console]::OutputEncoding = [Text.Encoding]::UTF8`。
 
 ### Docker 部署
 
@@ -284,9 +322,9 @@ Compose 文件默认是**个人安装**：以[单用户模式](#服务端持久�
 <summary><b>慢速网络 / 中国大陆构建加速</b></summary>
 
 Docker 构建支持两个可选参数。两者默认均为空，因此上面的标准命令仍会使用
-Alpine 和 npm 的上游软件源。
+Debian 和 npm 的上游软件源。
 
-- `ALPINE_MIRROR` 接收不带 `https://` 的 Alpine 镜像站主机名。
+- `DEBIAN_MIRROR` 接收不带 `http://` 的 Debian 镜像站主机名。
 - `NPM_REGISTRY` 接收完整的 npm registry URL。
 
 这些构建参数仅用于公共镜像地址。请勿在其中嵌入用户名、密码或访问令牌，因为
@@ -295,7 +333,7 @@ Docker 可能把构建参数记录到镜像元数据或构建证明中。
 使用 Docker Compose：
 
 ```bash
-ALPINE_MIRROR=mirrors.tuna.tsinghua.edu.cn \
+DEBIAN_MIRROR=mirrors.tuna.tsinghua.edu.cn \
 NPM_REGISTRY=https://registry.npmmirror.com \
 docker compose up --build
 ```
@@ -304,13 +342,13 @@ docker compose up --build
 
 ```bash
 docker build \
-  --build-arg ALPINE_MIRROR=mirrors.tuna.tsinghua.edu.cn \
+  --build-arg DEBIAN_MIRROR=mirrors.tuna.tsinghua.edu.cn \
   --build-arg NPM_REGISTRY=https://registry.npmmirror.com \
   -t openmaic:local .
 ```
 
 这些参数不会加速 Docker Hub 拉取，包括 Dockerfile frontend 和
-`node:22-alpine` 基础镜像。若这些步骤较慢，需要单独配置 Docker daemon 的
+`node:24-trixie-slim` 基础镜像。若这些步骤较慢，需要单独配置 Docker daemon 的
 registry mirror。同一个 BuildKit builder 会在常规缓存清理前跨构建复用 pnpm
 store；缓存只用于提升性能，不是正确完成构建的必要条件。
 
@@ -330,7 +368,7 @@ Serverless 部署支持到 OpenMAIC 1.1.x。从 1.2.0 起，课程生成在服�
 
 OpenMAIC 把课程保存在服务端。课程文档、文件夹、对话历史、学习者会话和生成的媒体保存在 PostgreSQL 中（媒体也可放在 S3），由应用自身在 `/api/persistence` 提供服务。浏览器只保留属于该设备的数据，如设置、播放进度和缓存；**设置 → 清除本地缓存**不会动服务端的任何数据。
 
-- **必须提供 `DATABASE_URL`。** 没有它服务会输出修复方法并以退出码 `1` 退出。Compose 会自动设置；本地开发可用 [`pnpm db:up`](#3-启动数据库) 启动数据库。
+- **`DATABASE_URL`** 指定使用哪个数据库。Compose 会自动设置。没有设置时，`pnpm dev`、`pnpm start` 和 `openmaic serve` 使用[自带的数据库](#你的数据)；部署（例如 Docker 镜像，或设置了 `ACCESS_CODE` 的服务器）会输出修复方法并以退出码 `1` 退出。
 - **旧版本保存在浏览器中的课程**会在每个浏览器首次打开升级后的应用时自动导入一次，浏览器中的原始数据保持不变。
 - **配置无效时服务不会启动**，会输出一行 `[boot]` 原因，而不是留下一个对每个请求都返回 `500` 的进程。
 
@@ -338,9 +376,9 @@ OpenMAIC 把课程保存在服务端。课程文档、文件夹、对话历史�
 
 | 模式 | 设置 | 课程库 |
 | --- | --- | --- |
-| 单用户（Compose 默认） | `OWNER_SINGLE_USER=true` | 所有能访问服务的人共用一个；请用 `ACCESS_CODE` 或回环地址保护 |
+| 单用户（Compose 和自带数据库的默认） | `OWNER_SINGLE_USER=true` | 所有能访问服务的人共用一个；请用 `ACCESS_CODE` 或回环地址保护 |
 | 共享团队 | `PERSISTENCE_SHARED_OWNER_ID=<id>`，并同时设置 `ACCESS_CODE` | 访问码背后的团队共用一个 |
-| 匿名（两者都不设置时的默认） | 无 | 每个浏览器 cookie 一个；换一个浏览器看到的是空课程库 |
+| 匿名（使用自己的 `DATABASE_URL` 时的默认） | 无 | 每个浏览器 cookie 一个；换一个浏览器看到的是空课程库 |
 | 自有账号 | 在 `lib/server/instrumentation-node.ts` 中注册所有者认证方法 | 每个登录账号一个 |
 
 请在首次启动 1.2.0 之前设置好身份模式：1.1.x 以文件形式保存的课堂会导入给届时配置的所有者。各类部署的升级步骤见[从 1.1.x 升级](packages/docs/content/docs/deployment.zh-cn.mdx)。
@@ -423,7 +461,7 @@ slots:
 
 ### 可选：MP4 视频导出（渲染服务）
 
-“导出视频”菜单在浏览器内构建一个自包含的 [Hyperframes](https://www.npmjs.com/package/@hyperframes/producer) 项目。要把它变成 MP4 需要 Chromium + FFmpeg（Node 22），因此运行在独立的 `render-service` 容器中，而不在应用内。
+“导出视频”菜单在浏览器内构建一个自包含的 [Hyperframes](https://www.npmjs.com/package/@hyperframes/producer) 项目。要把它变成 MP4 需要 Chromium + FFmpeg（Node 24），因此运行在独立的 `render-service` 容器中，而不在应用内。
 
 它是可选的，通过 `video-export` compose profile 启动：
 
@@ -773,7 +811,7 @@ clawhub install openmaic
 
 各选项的区别、超过 400 MB 的课堂会导出为 ZIP、以及如何在手机上打开导出的文件，见[导出课堂](packages/docs/content/docs/getting-started.zh-cn.mdx#导出课堂)。
 
-导入课堂 ZIP 会先将包内音频、图片、视频及封面保存到服务器资源池，再保存课程，因此其他浏览器无需导入端的本地缓存即可读取这些资源。ZIP 也可用于在部署之间迁移课程：从一处导出，在另一处导入。
+导入课堂 ZIP 会先将包内音频、图片、视频及封面保存到服务器资源池，再保存课程，因此其他浏览器无需导入端的本地缓存即可读取这些资源。ZIP 也可用于在部署之间迁移课程：从一处导出，在另一处导入。命令行 `openmaic export <课程 id>` 导出同样的文件，加 `--format` 可导出其他格式。
 
 **离线 / 内网课堂：** 导出课堂（`.maic.zip`）或资源包时，OpenMAIC 会把互动场景引用的外部资源（KaTeX、Three.js 含 `three/addons`、Tailwind CDN、Google Fonts、图片）以 `data:` URI 形式内联进导出的 HTML。导出的课程在导入到内网/离线实例后即可完全离线播放，播放时不再访问任何公网 CDN。导出时无法抓取的资源（如开启了 CORS 限制的图床）会被记录并保留为原始 URL。本功能上线*之前*导出的课堂仍引用 CDN，需要重新导出才能离线播放。
 
@@ -841,8 +879,7 @@ OpenMAIC/
 │   │   ├── chat/               #     多智能体讨论（SSE 流式传输）
 │   │   ├── pbl/                #     项目制学习端点
 │   │   ├── persistence/        #     内嵌持久化服务（Runtime/Document Store HTTP 契约）
-│   │   ├── export-video/       #     MP4 视频导出（对接 render-service）
-│   │   └── ...                 #     generation-runs, materials, quiz-grade, parse-pdf, transcription 等
+│   │   └── ...                 #     generation-runs, materials, parse-pdf, transcription 等
 │   ├── classroom/[id]/         #   课堂回放页面
 │   └── page.tsx                #   首页（生成输入）
 │

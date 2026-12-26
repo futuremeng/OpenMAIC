@@ -176,7 +176,7 @@ describe('runClassroomLoad', () => {
 
       await expect(runClassroomLoad(deps)).resolves.toEqual({ outcome: 'absent' });
 
-      expect(loadStageData).toHaveBeenCalledWith('stage-warm-ghost');
+      expect(loadStageData).toHaveBeenCalledWith('stage-warm-ghost', false);
       expect(useStageStore.getState().stage).toBeNull();
     } finally {
       unmarkStageDeleted('stage-warm-ghost');
@@ -201,7 +201,7 @@ describe('runClassroomLoad', () => {
 
       await expect(runClassroomLoad(deps)).resolves.toEqual({ outcome: 'absent' });
 
-      expect(loadStageData).toHaveBeenCalledWith('stage-zero-ghost');
+      expect(loadStageData).toHaveBeenCalledWith('stage-zero-ghost', false);
       expect(useStageStore.getState().stage).toBeNull();
     } finally {
       unmarkStageDeleted('stage-zero-ghost');
@@ -263,6 +263,7 @@ describe('runClassroomLoad', () => {
         expect.arrayContaining([{ kind: 'currentScene' }]),
         expect.anything(),
         expect.any(Number),
+        undefined,
       );
     } finally {
       settleStageDeletionCascade('stage-mid-delete');
@@ -303,7 +304,7 @@ describe('runClassroomLoad', () => {
       expect(useStageStore.getState().stage).toBeNull();
 
       await expect(loading).resolves.toEqual({ outcome: 'absent' });
-      expect(loadStageData).toHaveBeenCalledWith('stage-del-success');
+      expect(loadStageData).toHaveBeenCalledWith('stage-del-success', false);
       expect(useStageStore.getState().stage).toBeNull();
       expect(deps.setLoading).toHaveBeenCalledWith(false);
     } finally {
@@ -385,7 +386,7 @@ describe('runClassroomLoad', () => {
 
       // Not a false keep-warm of the imported stage: the parked load fell
       // through to the cold path and handed the route back to A.
-      expect(loadStageData).toHaveBeenCalledExactlyOnceWith('stage-park-replaced');
+      expect(loadStageData).toHaveBeenCalledExactlyOnceWith('stage-park-replaced', false);
       expect(useStageStore.getState().stage?.id).toBe('stage-park-replaced');
       expect(useStageStore.getState().scenes.map((s) => s.id)).toEqual(['scene-p']);
     } finally {

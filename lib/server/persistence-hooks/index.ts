@@ -7,7 +7,7 @@
  * ```ts
  * const { configurePersistenceHooks, configureAssetByteStore } =
  *   await import('@/lib/server/persistence-hooks');
- * configurePersistenceHooks({ name: 'my-host', onCreate, library, beforeAssetAllocate });
+ * configurePersistenceHooks({ name: 'my-host', courses, library, beforeAssetAllocate });
  * configureAssetByteStore({ name: 'my-object-store', create, signsReadUrls: true });
  * ```
  *
@@ -18,12 +18,21 @@ export type {
   AssetByteStoreContext,
   AssetByteStoreRegistration,
   BeforeAssetAllocate,
-  CreateDecision,
+  CourseAttributes,
+  CourseCreateContext,
+  CourseCreateDecision,
+  CourseHooks,
+  CourseReadContext,
+  CourseReadDecision,
   DocumentActor,
-  DocumentCreateHook,
   LibraryListContext,
   LibraryProvider,
   PersistenceHooks,
   Queryable,
 } from './types';
-export { configureAssetByteStore, configurePersistenceHooks } from './registry';
+export type { MaterialByteStore } from '../materials/bytes';
+export {
+  configureAssetByteStore,
+  configureMaterialByteStore,
+  configurePersistenceHooks,
+} from './registry';

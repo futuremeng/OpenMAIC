@@ -1,5 +1,6 @@
 import { providerActionRequired } from './llm-error-response';
 import { ModelAuthorizationError } from './model-config/model-authorization';
+import type { ErrorCode, HostErrorCode } from '@/runtime/contract/schema/error-codes';
 import { NextResponse } from 'next/server';
 
 export const API_ERROR_CODES = {
@@ -16,7 +17,6 @@ export const API_ERROR_CODES = {
   ASSET_QUOTA_EXCEEDED: 'ASSET_QUOTA_EXCEEDED',
   PROVIDER_ACTION_REQUIRED: 'PROVIDER_ACTION_REQUIRED',
   PROVIDER_DISABLED: 'PROVIDER_DISABLED',
-  VOXCPM_AUTO_VOICE_REQUIRES_CONTEXT: 'VOXCPM_AUTO_VOICE_REQUIRES_CONTEXT',
   INVALID_URL: 'INVALID_URL',
   REDIRECT_NOT_ALLOWED: 'REDIRECT_NOT_ALLOWED',
   TOO_MANY_REDIRECTS: 'TOO_MANY_REDIRECTS',
@@ -24,6 +24,11 @@ export const API_ERROR_CODES = {
   UPSTREAM_ERROR: 'UPSTREAM_ERROR',
   RATE_LIMITED: 'RATE_LIMITED',
   TTS_VOICE_UNAVAILABLE: 'TTS_VOICE_UNAVAILABLE',
+  CROSS_ORIGIN_REFUSED: 'CROSS_ORIGIN_REFUSED',
+  CONCURRENT_COPY_LIMIT: 'CONCURRENT_COPY_LIMIT',
+  COURSE_GENERATING: 'COURSE_GENERATING',
+  PBL_COPY_UNSUPPORTED: 'PBL_COPY_UNSUPPORTED',
+  AGENT_UNAVAILABLE: 'AGENT_UNAVAILABLE',
   QWEN_VC_CONFIG_MISSING: 'QWEN_VC_CONFIG_MISSING',
   QWEN_VC_ENDPOINT_INVALID: 'QWEN_VC_ENDPOINT_INVALID',
   QWEN_VC_HTTP_ERROR: 'QWEN_VC_HTTP_ERROR',
@@ -56,13 +61,14 @@ export const API_ERROR_CODES = {
   /** Haru voice mode: the rendered card exceeds the system-prompt cap — the
    *  caller's cue to shorten the character's persona at the source. */
   HARU_PROMPT_TOO_LONG: 'HARU_PROMPT_TOO_LONG',
+  RUNTIME_UNAVAILABLE: 'RUNTIME_UNAVAILABLE',
 } as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[keyof typeof API_ERROR_CODES];
 
 export interface ApiErrorBody {
   success: false;
-  errorCode: ApiErrorCode;
+  errorCode: ApiErrorCode | ErrorCode | HostErrorCode;
   error: string;
   details?: string;
   reason?: string;
@@ -70,7 +76,7 @@ export interface ApiErrorBody {
 }
 
 export function apiError(
-  code: ApiErrorCode,
+  code: ApiErrorBody['errorCode'],
   status: number,
   error: string,
   details?: string,

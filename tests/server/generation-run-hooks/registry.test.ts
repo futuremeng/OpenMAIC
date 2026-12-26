@@ -22,7 +22,6 @@ import type {
 } from '@/lib/server/generation-run-hooks/types';
 import { shouldFallbackFor } from '@/lib/server/llm-fallback';
 import { mediaFailure } from '@/lib/server/generation/run/media';
-import { failedExtraction } from '@/lib/server/materials/extraction';
 
 beforeEach(() => {
   resetGenerationRunHooksForTests();
@@ -45,13 +44,13 @@ const classifyFailure = (error: unknown) =>
   error instanceof QuotaError ? { errorCode: 'QUOTA_EXHAUSTED', retryable: false } : undefined;
 
 const startContext = {
+  action: 'start',
   runId: 'run-AAAAAAAAAAAAAAAA',
   principal: { ownerId: 'owner-1' },
   ownerId: 'owner-1',
   input: {},
   request: new Request('http://localhost/api/generation-runs'),
   origin: 'generation-runs',
-  tx: {},
 } as unknown as GenerationStartContext;
 
 const runContext: GenerationExecutionContext = {
@@ -104,15 +103,19 @@ describe('configureGenerationRunHooks', () => {
 });
 
 describe('authorizeGenerationStart', () => {
-  it('answers no attributes without the hook, and the attributes of an admission', async () => {
+  it('answers nothing without the hook, and what the host attached and allowed with it', async () => {
     expect(await authorizeGenerationStart(startContext)).toBeUndefined();
     resetGenerationRunHooksForTests();
     const authorizeStart = vi.fn(async () => ({
       allow: true as const,
       attributes: { plan: 'pro' },
+      limits: { maxActive: 3, maxWaiting: null },
     }));
     configureGenerationRunHooks({ name: 'h', authorizeStart });
-    expect(await authorizeGenerationStart(startContext)).toEqual({ plan: 'pro' });
+    expect(await authorizeGenerationStart(startContext)).toEqual({
+      attributes: { plan: 'pro' },
+      limits: { maxActive: 3, maxWaiting: null },
+    });
     expect(authorizeStart).toHaveBeenCalledWith(startContext);
   });
 
@@ -144,11 +147,39 @@ describe('authorizeGenerationStart', () => {
     ['no message', { allow: false, status: 403, code: 'NOPE', message: '' }],
     ['non-string attributes', { allow: true, attributes: { n: 1 } }],
     ['oversized attributes', { allow: true, attributes: { big: 'x'.repeat(9000) } }],
-  ])('treats %s as a fault, not a refusal', async (_label, decision) => {
-    configureGenerationRunHooks({ name: 'h', authorizeStart: async () => decision as never });
+    ['a limit of nothing', { allow: true, limits: { maxActive: 0 } }],
+    ['a limit that is no number', { allow: true, limits: { maxWaiting: '3' } }],
+    ['limits that are no object', { allow: true, limits: 3 }],
+    ['a throw', new Error('postgres://host:secret@db')],
+  ])('takes %s for a fault and tells the client nothing of it', async (_label, decision) => {
+    configureGenerationRunHooks({
+      name: 'h',
+      authorizeStart: async () => {
+        if (decision instanceof Error) throw decision;
+        return decision as never;
+      },
+    });
     const error = await authorizeGenerationStart(startContext).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(Error);
-    expect(error).not.toBeInstanceOf(GenerationStartRefusedError);
+    expect(error).toBeInstanceOf(GenerationStartRefusedError);
+    expect(error).toMatchObject({ status: 500, code: 'INTERNAL_ERROR' });
+    expect((error as Error).message).toContain('Nothing was started');
+  });
+
+  it('waits five seconds and no longer', async () => {
+    vi.useFakeTimers();
+    try {
+      configureGenerationRunHooks({ name: 'h', authorizeStart: () => new Promise(() => {}) });
+      let settled = false;
+      const answer = authorizeGenerationStart(startContext)
+        .catch((caught: unknown) => caught)
+        .finally(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await answer).toMatchObject({ status: 500, code: 'INTERNAL_ERROR' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -250,7 +281,6 @@ describe('classifyHostFailure', () => {
     expect(mediaFailure(new QuotaError(), 'image')).toEqual({
       message: 'Image generation failed',
     });
-    expect(failedExtraction(new QuotaError())).toMatchObject({ errorCode: 'EXTRACTION_FAILED' });
 
     resetGenerationRunHooksForTests();
     configureGenerationRunHooks({ name: 'h', classifyFailure });
@@ -258,12 +288,6 @@ describe('classifyHostFailure', () => {
     expect(mediaFailure(new QuotaError(), 'image')).toEqual({
       message: 'The quota is used up',
       errorCode: 'QUOTA_EXHAUSTED',
-    });
-    expect(failedExtraction(new QuotaError())).toEqual({
-      status: 'failed',
-      error: 'The quota is used up',
-      errorCode: 'QUOTA_EXHAUSTED',
-      retryable: false,
     });
   });
 });

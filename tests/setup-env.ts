@@ -41,6 +41,13 @@ if (process.env.TEST_LOAD_LOCAL_ENV === '1') {
   }
 }
 
+// PGlite runs initdb in WASM, sometimes inside each test, sometimes in a hook.
+// Keep the real module and give only files importing it time for a cold start.
+vi.mock('@electric-sql/pglite', (importOriginal) => {
+  vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
+  return importOriginal();
+});
+
 // `server-only` throws whenever it is imported outside a React Server
 // Components build, which is how Next keeps server modules out of client
 // bundles. Tests load those modules as the server does, so the marker is inert.
@@ -85,6 +92,11 @@ if (typeof (globalThis as Record<string, unknown>).localStorage === 'undefined')
 beforeEach(() => {
   delete (globalThis as Record<symbol, unknown>)[Symbol.for('openmaic.model-config.deployment')];
 });
+
+// The web server does not start without a Runtime to call. Suites that boot it test
+// other things; the ones that need the Runtime start it (tests/helpers/web-runtime.ts).
+process.env.OPENMAIC_RUNTIME_URL = 'http://127.0.0.1:9';
+process.env.OPENMAIC_RUNTIME_SERVICE_KEY = 'k'.repeat(48);
 
 /**
  * Suites fake the product's event streams by stubbing the global `EventSource`.

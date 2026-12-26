@@ -9,6 +9,7 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
+    globalSetup: ['tests/build-local-parser.ts'],
     setupFiles: ['tests/setup-env.ts', 'tests/pg-contract-database.ts'],
     // 部分 persistence 用例的 beforeEach 要做 vi.resetModules 后的整链
     // 模块加载 + PGlite 冷启动,4 路并行的 CI 上 10 s 默认值会偶发判死

@@ -1,15 +1,17 @@
 /**
  * Stage Storage Manager
  *
- * Saves, loads, lists and deletes courses through the server-backed document
- * store, and manages the owner's folders through the `/api/folders` routes.
+ * Saves, loads and deletes courses through the server-backed document store,
+ * and lists them and manages their folders through the Runtime's course library
+ * (`lib/course-library-client.ts`).
  */
 
+import { HttpRuntimeStoreError } from '@openmaic/storage/runtime/http';
 import { Stage, Scene } from '../types/stage';
 import { ChatSession } from '../types/chat';
 import { db } from '@/lib/device-storage/database';
 import type { FolderRecord } from '@/lib/types/folder';
-import { FolderNameError } from './folder-name-validation';
+import { courseLibrary } from '@/lib/course-library-client';
 export { FolderNameError } from './folder-name-validation';
 import type { CourseThumbnail } from './course-cover';
 import {
@@ -18,33 +20,25 @@ import {
   loadChatSessions,
   type ChatStorageSnapshot,
 } from './chat-storage';
+import { chatSavingUnavailable, InvalidChatSaveScopeError } from './chat-storage-core';
 import isEqual from 'lodash/isEqual';
-import { clearCursor } from '@/lib/playback/cursor';
+import { forgetPosition, loadPosition, moveToPage } from '@/lib/playback/position';
 import {
   accessDocument,
-  clearCurrentScene,
   getDocumentStore,
-  loadCurrentScene,
-  mutateDocument,
-  saveCurrentScene,
+  withDocumentLock,
+  DocumentLockUnavailableError,
   type AppDocument,
   type AppDocumentOutline,
 } from '@/lib/document-store';
+import { CourseSaver } from '@/lib/course-saving/course-saver';
+import { courseSaver, setCourseSaver } from '@/lib/course-saving/savers';
 import { clearAllForScene } from '@/lib/quiz/persistence';
 import { beginStageRuntimeDeletionSafely } from '@/lib/runtime/store';
 import { clearStageDrainWatermarks } from '@/lib/pbl/v2/runtime/drain';
 import { createLogger } from '@/lib/logger';
-import { settleKnownScenes, unseenScenes } from '@/lib/store/known-scenes';
-import {
-  withRuntimeStorageExclusiveLockUntilSettled,
-  withRuntimeStorageSharedLock,
-} from './chat-storage-lock';
-import {
-  DocumentVersionError,
-  type DocumentStore,
-  type DocumentSummary,
-  type HttpDocumentWriteOptions,
-} from '@openmaic/storage';
+import { recordServerCourseName, serverCourseNameOf } from '@/lib/utils/server-course-names';
+import { withRuntimeStorageExclusiveLockUntilSettled } from './chat-storage-lock';
 import { preparePBLScenesForDocumentPersistence } from '@/lib/pbl/v2/runtime/document-persistence';
 import {
   MISSING_ASSET_LEASE,
@@ -70,7 +64,6 @@ import {
 } from './deleted-stages';
 import { clearStageMediaCache } from '@/lib/media/clear-stage-media-cache';
 import { clearPendingMediaAllocations } from '@/lib/media/pending-media-allocations';
-import { applyKnownMediaAllocations } from '@/lib/media/reconcile-scene-media';
 import {
   collectDocumentMediaElements,
   resolveMediaTaskForElement,
@@ -78,9 +71,18 @@ import {
   type MediaTaskLookupEntry,
 } from '@/lib/media/media-task-resolution';
 import { slideMediaReferenceSlots } from '@/lib/media/slide-media-slots';
-import { omitUndefinedObjectMembers } from '@/lib/persistence/plain-json';
 
 const log = createLogger('StageStorage');
+
+/**
+ * `lib/course-saving` reads the stage store, which loads this module: imported
+ * when a course is opened, and at hand from then on for the unload write, which
+ * cannot wait.
+ */
+let courseSavingModule: typeof import('@/lib/course-saving/open-course') | undefined;
+async function courseSaving() {
+  return (courseSavingModule ??= await import('@/lib/course-saving/open-course'));
+}
 
 /**
  * Dispatched on `window` when something other than the library page changed
@@ -98,6 +100,11 @@ export interface StageStoreData {
   /** The aggregate save contract treats omission as deletion; callers should carry this snapshot. */
   outline?: AppDocumentOutline;
 }
+
+// A document-only save must be explicit. An empty chat list still means deletion.
+type AggregateStageData =
+  | StageStoreData
+  | (Omit<StageStoreData, 'chats' | 'chatSnapshot'> & { chats: null });
 
 /**
  * A logical editor change waiting for persistence. Call sites intentionally
@@ -129,109 +136,107 @@ export interface StageListItem {
    * carried none for this course.
    */
   tags?: string[];
+  /** False for a course the library lists but another owner has: it can only be read. */
+  isOwner?: boolean;
 }
 
-function stampStage(stageId: string, stage: Stage, now: number): Stage {
-  return {
-    ...stage,
-    id: stageId,
-    name: stage.name || 'Untitled Stage',
-    createdAt: stage.createdAt || now,
-    updatedAt: now,
-  };
-}
-
-function stampScene(stageId: string, scene: Scene, index: number, now: number): Scene {
-  return {
-    ...scene,
-    stageId,
-    order: scene.order ?? index,
-    createdAt: scene.createdAt || now,
-    updatedAt: scene.updatedAt || now,
-  };
+/** Rename a course this browser renamed; the course keeps the name it has on the server otherwise. */
+async function saveCourseName(stageId: string, shown: string): Promise<void> {
+  const known = serverCourseNameOf(stageId);
+  if (known === undefined || shown === known || !shown.trim()) return;
+  await courseLibrary.renameCourse(stageId, shown);
+  recordServerCourseName(stageId, shown);
 }
 
 /**
- * Scenes joining a list, with the order they came with: other writers address a
- * page by it. Only a scene whose order the list already holds moves, past the rest.
+ * A course another one took the place of. Its last changes are saved by the
+ * saver it had: opened again meanwhile, it gets a new one, which knows nothing
+ * of them.
  */
-function withoutOrderCollisions(list: readonly Scene[], joining: readonly Scene[]): Scene[] {
-  const taken = new Set(list.map((scene) => scene.order));
-  let next = Math.max(0, ...list.map((scene) => scene.order), ...joining.map((s) => s.order));
-  return joining.map((scene) => {
-    const order = taken.has(scene.order) ? ++next : scene.order;
-    taken.add(order);
-    return order === scene.order ? scene : { ...scene, order };
-  });
+export interface LeftCourse {
+  saver: CourseSaver | undefined;
 }
 
 /**
- * Write the whole document. The stored scene list is replaced by the one being
- * saved, which would also delete a scene another writer added since this tab
- * last synced, so those stay. A scene this tab has held and
- * no longer lists is one it removed, and goes. The list and the read of what is
- * stored are one round trip apart: a scene added in between is still deleted.
+ * Save what changed of a course through the Runtime's edit command, which
+ * `lib/course-saving` builds from what this tab knows the server to hold.
+ * Answers false when the course was deleted since `capturedEpoch`.
  */
-async function saveWholeDocument(
-  store: Pick<DocumentStore<Scene, Stage>, 'saveDocument'>,
+async function saveCourseChanges(
   stageId: string,
-  existing: { readonly scenes?: readonly Scene[] } | null | undefined,
-  document: ReturnType<typeof documentSnapshot>,
-): Promise<void> {
-  const stored = existing?.scenes ?? [];
-  const unseen = unseenScenes(stageId, stored, document.scenes);
-  await store.saveDocument({
-    ...document,
-    scenes: [...document.scenes, ...withoutOrderCollisions(document.scenes, unseen)],
-  });
-  const kept = new Set([...document.scenes, ...unseen].map((scene) => scene.id));
-  settleKnownScenes(
+  dirty: readonly PendingChange[],
+  data: AggregateStageData,
+  capturedEpoch: number,
+  left?: LeftCourse,
+): Promise<boolean> {
+  const { currentContent } = await courseSaving();
+  const isStale = () => isStageWriteStale(stageId, capturedEpoch);
+  const has = (kind: PendingChange['kind']) => dirty.some((change) => change.kind === kind);
+  const changes = {
+    pages: new Set(dirty.flatMap((change) => (change.kind === 'scene' ? [change.sceneId] : []))),
+    structure: has('structure'),
+    stage: has('stage'),
+    outline: has('outline'),
+  };
+  let saver = left ? left.saver : courseSaver(stageId);
+  if (!saver) {
+    // The tab holds a course it did not read: what the server has is read first.
+    const existing = await getDocumentStore().loadDocument(stageId);
+    if (isStale()) return false;
+    if (!existing) throw new Error(`Course ${stageId} is not on the server`);
+    recordServerCourseName(stageId, existing.stage.name);
+    saver = new CourseSaver(stageId, {
+      stage: existing.stage,
+      // A page this tab does not hold is none it removed.
+      scenes: existing.scenes.filter(({ id }) => data.scenes.some((scene) => scene.id === id)),
+      outline: existing.outline as AppDocumentOutline | undefined,
+    });
+    if (left) left.saver = saver;
+    else setCourseSaver(saver);
+  }
+  const course = saver;
+  const read = () => currentContent(course, data);
+  // The learner's part of a project is stored apart from the course, before it.
+  const { scenes, stage } = read();
+  await preparePBLScenesForDocumentPersistence(
     stageId,
-    stored.filter((scene) => !kept.has(scene.id)),
+    changes.structure ? scenes : scenes.filter((scene) => changes.pages.has(scene.id)),
   );
+  if (isStale()) return false;
+  if (!(await course.save(read, changes, isStale))) return false;
+  if (changes.stage) await saveCourseName(stageId, stage.name);
+  return true;
 }
 
-function documentSnapshot(
-  stageId: string,
-  data: StageStoreData,
-  existingOutline: AppDocumentOutline | undefined,
-  now: number,
-) {
-  // The browser's outline carries the plan and its completion; what a
-  // producer recorded beside them (`producer`, `producerRef`, receipts) stays,
-  // so a course a generation run produced is still known as the run's.
-  const outline = (data.outline ? { ...existingOutline, ...data.outline } : undefined) ??
-    existingOutline ?? {
-      outlines: [],
-      createdAt: now,
-      updatedAt: now,
-    };
-  return {
-    stage: stampStage(stageId, data.stage, now),
-    scenes: data.scenes.map((scene, index) => stampScene(stageId, scene, index, now)),
-    outline: {
-      ...outline,
-      createdAt: existingOutline?.createdAt ?? outline.createdAt,
-    },
-  };
-}
+// A stale chat cannot be retried under a different identity. Unlike a stage
+// deletion fence, it does not invalidate the document or cursor already saved.
+type ChatSaveFailure = { failedChanges: PendingChange[] } | 'chats-dropped';
 
 async function saveStageChats(
   stageId: string,
   data: StageStoreData,
   globalLockHeld = false,
-): Promise<boolean> {
+): Promise<ChatSaveFailure | undefined> {
+  if (data.chatSnapshot && chatSavingUnavailable(data.chatSnapshot)) return 'chats-dropped';
   try {
     await saveChatSessions(stageId, data.chats, {
       ...(globalLockHeld ? { globalLockHeld: true } : {}),
       snapshot: data.chatSnapshot,
     });
-    return true;
+    return undefined;
   } catch (error) {
     const unchangedSnapshot = isEqual(data.chatSnapshot?.sessions ?? [], data.chats);
     if (error instanceof ChatStorageLockUnavailableError && !unchangedSnapshot) throw error;
     log.warn(`Chat sessions failed to save for stage ${stageId}:`, error);
-    return false;
+    if (
+      error instanceof InvalidChatSaveScopeError ||
+      (error instanceof HttpRuntimeStoreError &&
+        error.status === 403 &&
+        error.code === 'FORBIDDEN_LEARNER')
+    ) {
+      return 'chats-dropped';
+    }
+    return { failedChanges: [{ kind: 'chats' }] };
   }
 }
 
@@ -239,8 +244,8 @@ async function saveStageChats(
  * A save that was dropped by the deletion-epoch fence. Distinguishable from
  * every success shape on purpose: nothing durable survives — at most some of
  * the writes landed before the fence tripped, and those are removed by the
- * deletion cascade or ignored by the load path (a tail `saveCurrentScene` can
- * land after the cascade's `clearCurrentScene`, but the orphaned cursor row
+ * deletion cascade or ignored by the load path (a tail `moveToPage` can
+ * land after the cascade's `forgetPosition`, but the orphaned position
  * is never exposed: `loadStageData` bails before reading it while the
  * document is missing, and validates it against the document's scenes once
  * one exists again). Callers must not perform success bookkeeping — no
@@ -248,27 +253,15 @@ async function saveStageChats(
  */
 export type StaleDroppedSave = 'stale-dropped';
 
-/**
- * The one place every durable write passes through.
- *
- * A snapshot reaches storage from several producers — the debounced autosave,
- * the aggregate save, the departing-course flush, an editor-history entry
- * replayed by undo — and each captures content at its own moment. Any of those
- * moments can predate a media write-back, in which case the snapshot still
- * carries a generation placeholder the document has already moved past, and
- * writing it would silently undo a successful rewrite. Rewriting here, rather
- * than at each producer, is what keeps the next producer from rediscovering the
- * same bug. Inert outside server-backed persistence, and a no-op allocation for
- * a snapshot that holds no stale placeholder.
- */
-function withKnownMediaAllocations(stageId: string, data: StageStoreData): StageStoreData {
-  const applied = applyKnownMediaAllocations(stageId, data.stage, data.scenes);
-  if (!applied) return data;
-  return { ...data, stage: applied.stage as StageStoreData['stage'], scenes: [...applied.scenes] };
-}
+/** The whole course: every page and its place, its settings and its outline. */
+const WHOLE_COURSE: readonly PendingChange[] = [
+  { kind: 'structure' },
+  { kind: 'stage' },
+  { kind: 'outline' },
+];
 
 /**
- * Save stage data to IndexedDB.
+ * Save the whole course, its reading position and its chats.
  *
  * `capturedEpoch` is the stage's deletion epoch at the moment `data` was
  * captured — required, so the type system enforces that the capture point and
@@ -281,279 +274,58 @@ function withKnownMediaAllocations(stageId: string, data: StageStoreData): Stage
  */
 export async function saveStageData(
   stageId: string,
-  data: StageStoreData,
+  data: AggregateStageData,
   capturedEpoch: number,
-): Promise<{ failedChanges: PendingChange[] } | StaleDroppedSave | undefined> {
-  if (isStageWriteStale(stageId, capturedEpoch)) {
-    log.info(`Dropping save for deleted/stale stage: ${stageId}`);
-    return 'stale-dropped';
-  }
-  try {
-    const now = Date.now();
-    const failedChanges: PendingChange[] = [];
-    let dropped = false;
-    await mutateDocument(
-      stageId,
-      async (existing, store) => {
-        // Reconciled here, under the document lock, not before it: a write-back
-        // running when this save was queued may only have recorded its
-        // allocation while we waited for the lock, and a departing-course flush
-        // gets no corrective pass afterwards.
-        data = withKnownMediaAllocations(stageId, data);
-        // Re-check inside the mutation: a deletion that started while this
-        // save was waiting must win. With Web Locks this runs under the
-        // per-stage document lock; without them the callback is lock-free
-        // best-effort LWW, so additional re-checks sit immediately before
-        // each write below to shrink the check-then-act window.
-        if (isStageWriteStale(stageId, capturedEpoch)) {
-          dropped = true;
-          return;
-        }
-        // Lock order: per-stage document lock, then the global runtime epoch.
-        // Maintenance may wait for this save, but this save never waits on a
-        // document lock while already occupying the shared epoch.
-        await withRuntimeStorageSharedLock(async () => {
-          const existingOutline = existing?.outline as AppDocumentOutline | undefined;
-          if (isStageWriteStale(stageId, capturedEpoch)) {
-            dropped = true;
-            return;
-          }
-          await saveWholeDocument(
-            store,
-            stageId,
-            existing,
-            documentSnapshot(stageId, data, existingOutline, now),
-          );
-          if (isStageWriteStale(stageId, capturedEpoch)) {
-            dropped = true;
-            return;
-          }
-          await saveCurrentScene(stageId, data.currentSceneId);
-
-          // Chat sessions live in the learner RuntimeStore, outside the document DB.
-          if (isStageWriteStale(stageId, capturedEpoch)) {
-            dropped = true;
-            return;
-          }
-          if (data.chats && !(await saveStageChats(stageId, data, true))) {
-            failedChanges.push({ kind: 'chats' });
-          }
-        });
-      },
-      { storageSharedLockHeld: true },
-    );
-    if (dropped) {
-      log.info(`Dropped save mid-write for deleted/stale stage: ${stageId}`);
-      return 'stale-dropped';
-    }
-    storedDocuments.add(stageId);
-    log.info(`Saved stage: ${stageId}`);
-    return failedChanges.length > 0 ? { failedChanges } : undefined;
-  } catch (error) {
-    log.error('Failed to save stage:', error);
-    throw error;
-  }
+): Promise<ChatSaveFailure | StaleDroppedSave | undefined> {
+  const result = await saveStageDataIncremental(
+    stageId,
+    [
+      ...WHOLE_COURSE,
+      ...data.scenes.map((scene): PendingChange => ({ kind: 'scene', sceneId: scene.id })),
+      { kind: 'currentScene' },
+      ...(data.chats ? [{ kind: 'chats' } as const] : []),
+    ],
+    data,
+    capturedEpoch,
+  );
+  return typeof result === 'string' || result.failedChanges.length > 0 ? result : undefined;
 }
 
 /**
- * Persist only the logical units dirtied by the editor. Structural and outline
- * changes still use the aggregate contract: structure must reconcile scene
- * membership/order, while DocumentStore does not yet expose putOutline.
+ * Persist only the logical units dirtied by the editor. See
+ * {@link saveStageData} for the fence of `capturedEpoch`.
  */
 export async function saveStageDataIncremental(
   stageId: string,
   dirty: readonly PendingChange[],
-  data: StageStoreData,
+  data: AggregateStageData,
   capturedEpoch: number,
-): Promise<{ failedChanges: PendingChange[] } | StaleDroppedSave> {
-  // `capturedEpoch` = the deletion epoch when `data` was captured (the flush
-  // round / departing-stage snapshot); required so the capture point and the
-  // validation point stay paired. See saveStageData for the fencing contract;
-  // a stale capture is dropped even after a same-id restore, and a dropped
-  // write reports `'stale-dropped'` instead of a success shape.
-  if (isStageWriteStale(stageId, capturedEpoch)) {
-    log.info(`Dropping incremental save for deleted/stale stage: ${stageId}`);
-    return 'stale-dropped';
-  }
+  left?: LeftCourse,
+): Promise<ChatSaveFailure | StaleDroppedSave> {
+  const dropped = () => {
+    log.info(`Dropping save for deleted/stale stage: ${stageId}`);
+    return 'stale-dropped' as const;
+  };
   const has = (kind: PendingChange['kind']) => dirty.some((change) => change.kind === kind);
-  const dirtySceneIds = new Set(
-    dirty.flatMap((change) => (change.kind === 'scene' ? [change.sceneId] : [])),
-  );
-  const needsDocumentWrite =
-    dirtySceneIds.size > 0 || has('structure') || has('stage') || has('outline');
-  const documentCategories = new Set(
-    dirty.flatMap((change) =>
-      change.kind === 'scene' ||
-      change.kind === 'structure' ||
-      change.kind === 'stage' ||
-      change.kind === 'outline'
-        ? [change.kind]
-        : [],
-    ),
-  );
-
-  let dropped = false;
-  if (needsDocumentWrite) {
-    await mutateDocument(
-      stageId,
-      async (existing, store) => {
-        // Reconciled under the lock, for the reason saveStageData gives.
-        data = withKnownMediaAllocations(stageId, data);
-        // Re-check inside the mutation: `existing === undefined` after a
-        // deletion must not be mistaken for a legacy destination — the
-        // full-save fallback below would otherwise rebuild the deleted
-        // document whole. With Web Locks this runs under the per-stage
-        // document lock; without them the callback is lock-free best-effort
-        // LWW, so each write below re-checks immediately before landing.
-        // Epoch staleness also covers the delete→restore straddle: a round
-        // captured pre-delete stays fenced after the restore lifts the flag.
-        if (isStageWriteStale(stageId, capturedEpoch)) {
-          dropped = true;
-          return;
-        }
-        await withRuntimeStorageSharedLock(async () => {
-          const now = Date.now();
-          const fullSave = async () => {
-            if (isStageWriteStale(stageId, capturedEpoch)) {
-              dropped = true;
-              return;
-            }
-            const persistedScenes = await preparePBLScenesForDocumentPersistence(
-              stageId,
-              data.scenes,
-            );
-            // Preparation awaited: last re-check immediately before the write.
-            if (isStageWriteStale(stageId, capturedEpoch)) {
-              dropped = true;
-              return;
-            }
-            await saveWholeDocument(
-              store,
-              stageId,
-              existing,
-              documentSnapshot(
-                stageId,
-                { ...data, scenes: persistedScenes },
-                existing?.outline as AppDocumentOutline | undefined,
-                now,
-              ),
-            );
-          };
-
-          // The incremental fast path is deliberately homogeneous. Combining
-          // scene and stage writes would span separate requests/transactions,
-          // exposing a torn document to concurrent readers. Structure and
-          // outline already require the aggregate contract, and any batch with
-          // more than one document category follows that same atomic path.
-          if (!existing || has('structure') || has('outline') || documentCategories.size > 1) {
-            await fullSave();
-            return;
-          }
-
-          try {
-            if (dirtySceneIds.size > 0) {
-              const dirtyScenes = data.scenes.filter((scene) => dirtySceneIds.has(scene.id));
-              // Preparation synchronizes and strips each PBL scene independently;
-              // it has no sibling-scene dependency, so the hot path stays local.
-              const persistedScenes = await preparePBLScenesForDocumentPersistence(
-                stageId,
-                dirtyScenes,
-              );
-              for (const scene of persistedScenes) {
-                const index = data.scenes.findIndex((candidate) => candidate.id === scene.id);
-                // Preparation and prior iterations awaited: re-check before
-                // each row write (lock-free environments have no lock to win).
-                if (isStageWriteStale(stageId, capturedEpoch)) {
-                  dropped = true;
-                  return;
-                }
-                await store.putScene(stageId, stampScene(stageId, scene, index, now));
-              }
-            }
-            if (has('stage')) {
-              if (isStageWriteStale(stageId, capturedEpoch)) {
-                dropped = true;
-                return;
-              }
-              await store.putStage(stageId, stampStage(stageId, data.stage, now));
-            }
-          } catch (error) {
-            // Incremental APIs reject pre-versioned destinations. The aggregate
-            // save migrates/stamps the whole document coherently.
-            if (error instanceof DocumentVersionError && error.kind === 'not-current') {
-              await fullSave();
-              return;
-            }
-            throw error;
-          }
-        });
-      },
-      { storageSharedLockHeld: true },
-    );
+  if (isStageWriteStale(stageId, capturedEpoch)) return dropped();
+  if (dirty.some(({ kind }) => kind !== 'currentScene' && kind !== 'chats')) {
+    if (!(await saveCourseChanges(stageId, dirty, data, capturedEpoch, left))) return dropped();
   }
-
-  // A document-write drop fences the whole flush: once a deletion turned this
-  // capture stale, staleness is permanent (the epoch never rewinds), so the
-  // tail must not even be attempted.
-  if (dropped) {
-    log.info(`Dropped incremental save mid-write for deleted/stale stage: ${stageId}`);
-    return 'stale-dropped';
-  }
-  // Tail writes live outside the document mutation. A delete that won the
-  // race above (dropping the document write) must also fence the
-  // currentScene KV row and the chat sessions, or this same flush would
-  // resurrect rows the deletion cascade just cleared — mirroring the
-  // aggregate path, which keeps both inside the guarded callback. Each tail
-  // write re-checks independently: a delete can land while the previous tail
-  // write is awaiting (there is no lock spanning the tail).
-  if (isStageWriteStale(stageId, capturedEpoch)) {
-    log.info(`Dropping incremental save tail for deleted/stale stage: ${stageId}`);
-    return 'stale-dropped';
-  }
-  if (has('currentScene')) await saveCurrentScene(stageId, data.currentSceneId);
-  // `saveCurrentScene` awaited: re-check immediately before the chat write.
-  if (isStageWriteStale(stageId, capturedEpoch)) {
-    log.info(`Dropping incremental chat tail for deleted/stale stage: ${stageId}`);
-    return 'stale-dropped';
-  }
-  if (needsDocumentWrite) storedDocuments.add(stageId);
-  const failedChanges: PendingChange[] = [];
-  if (has('chats') && !(await saveStageChats(stageId, data))) {
-    failedChanges.push({ kind: 'chats' });
-  }
-  return { failedChanges };
+  // A delete that landed since must also fence the reading position and the
+  // chats, or this save would bring back rows the deletion just cleared.
+  if (isStageWriteStale(stageId, capturedEpoch)) return dropped();
+  if (has('currentScene')) await moveToPage(stageId, data.currentSceneId);
+  if (isStageWriteStale(stageId, capturedEpoch)) return dropped();
+  const chatFailure = has('chats') && data.chats ? await saveStageChats(stageId, data) : undefined;
+  return chatFailure ?? { failedChanges: [] };
 }
 
-/**
- * Courses whose document this page has seen on the server: loaded it, or
- * saved it. The regular save reads the document before writing to find out
- * (a missing document takes the whole-document path); the unload write below
- * cannot afford that read and relies on this record instead.
- */
-const storedDocuments = new Set<string>();
-
-/**
- * How many request-body bytes the unload write may have in flight at once.
- * Browsers cap the combined body size of a page's in-flight keepalive
- * requests at 64 KiB and reject a request that would exceed it; the rest is
- * headroom for keepalive requests the page sends for other reasons.
- */
-export const UNLOAD_KEEPALIVE_BUDGET_BYTES = 48 * 1024;
-
-let keepaliveBytesInFlight = 0;
-
-/** What the unload write did with the document changes it was given. */
+/** What the unload write did with the changes it was given. */
 export interface UnloadWriteResult {
-  /** Changes handed to keepalive requests (or, for the reading position, written). */
+  /** Changes on their way, or, for the reading position, written. */
   readonly sent: readonly PendingChange[];
-  /**
-   * Document changes that could not be sent this way: a structural or outline
-   * change (those need the whole document, and hold back every other document
-   * change of the course with them), a project scene whose learner
-   * state must sync first, a course this page has not seen on the server, or
-   * a body that does not fit the keepalive budget. Leaving now loses them.
-   */
-  readonly deferred: readonly PendingChange[];
+  /** Leaving now would lose a change of the course. */
+  readonly losesChanges: boolean;
   /**
    * Settles once every request has: true when all of them succeeded. Only
    * meaningful while the page stays alive (the user stayed, or the page was
@@ -562,32 +334,13 @@ export interface UnloadWriteResult {
   readonly settled: Promise<boolean>;
 }
 
-type KeepaliveDocumentStore = {
-  putScene(stageId: string, scene: Scene, options?: HttpDocumentWriteOptions): Promise<void>;
-  putStage(stageId: string, stage: Stage, options?: HttpDocumentWriteOptions): Promise<void>;
-};
-
-function utf8JsonBytes(value: unknown): number {
-  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
-}
-
 /**
- * Write pending scene and stage changes while the page is unloading.
+ * Write pending changes while the page is unloading.
  *
- * The regular save cannot run here: it reads the document before writing,
- * and an unload aborts that read, so the write is never sent. This path
- * writes each changed scene and the stage directly, with keepalive requests
- * that outlive the page, using what this page already knows about the stored
- * document instead of reading it. It starts every request synchronously (the
- * caller is an unload event handler, which gets no later turn), keeps their
- * combined bodies inside `UNLOAD_KEEPALIVE_BUDGET_BYTES`, and reports what it
- * could not send so the caller can ask the user before leaving.
- *
- * Like the regular incremental save the writes are last-write-wins and are
- * fenced by the deletion epoch; a refusal from the server (for example a
- * document at an older DSL version, which only the whole-document save can
- * upgrade) fails the request, which the caller retries only if the page
- * stays alive.
+ * An unload aborts every request but the keepalive ones, and leaves no later
+ * turn to start another. So the changes of the course go out as one keepalive
+ * edit, started before this returns, when it is small enough
+ * (`KEEPALIVE_BUDGET_BYTES`). Otherwise the caller asks the user before leaving.
  */
 export function writeStageChangesForUnload(
   stageId: string,
@@ -595,155 +348,104 @@ export function writeStageChangesForUnload(
   data: StageStoreData,
   capturedEpoch: number,
 ): UnloadWriteResult {
-  const sent: PendingChange[] = [];
-  const deferred: PendingChange[] = [];
-  const requests: Promise<boolean>[] = [];
   if (isStageWriteStale(stageId, capturedEpoch)) {
-    return { sent, deferred, settled: Promise.resolve(true) };
+    return { sent: [], losesChanges: false, settled: Promise.resolve(true) };
   }
-
-  const documentChanges: Array<{ change: PendingChange; body: Scene | Stage }> = [];
-  data = withKnownMediaAllocations(stageId, data);
-  const now = Date.now();
-  // A structural or outline change needs the whole-document save, and the
-  // course's other document changes belong to that same save: written alone,
-  // a scene could land with an order that collides with its neighbours, or a
-  // stage that no longer lists media of a scene the structure change removes
-  // while that scene survives. So one such change holds back all of them.
-  const wholeDocumentOnly = changes.some(
-    (change) => change.kind === 'structure' || change.kind === 'outline',
-  );
-  for (const change of changes) {
-    if (wholeDocumentOnly && (change.kind === 'scene' || change.kind === 'stage')) {
-      deferred.push(change);
-      continue;
-    }
-    switch (change.kind) {
-      case 'currentScene':
-        // Device-local: the write completes without the network.
-        requests.push(
-          saveCurrentScene(stageId, data.currentSceneId).then(
-            () => true,
-            () => false,
-          ),
-        );
-        sent.push(change);
-        break;
-      case 'chats':
-        // Learner runtime, not the document: left to the regular save.
-        break;
-      case 'structure':
-      case 'outline':
-        deferred.push(change);
-        break;
-      case 'stage':
-        if (!storedDocuments.has(stageId)) deferred.push(change);
-        else documentChanges.push({ change, body: stampStage(stageId, data.stage, now) });
-        break;
-      case 'scene': {
-        const index = data.scenes.findIndex((scene) => scene.id === change.sceneId);
-        const scene = data.scenes[index];
-        // A removed scene is a structure change, which is deferred on its own.
-        if (!scene) break;
-        if (!storedDocuments.has(stageId) || scene.content.type === 'pbl') {
-          deferred.push(change);
-          break;
-        }
-        documentChanges.push({ change, body: stampScene(stageId, scene, index, now) });
-        break;
-      }
+  const sent: PendingChange[] = [];
+  const requests: Promise<boolean>[] = [];
+  if (changes.some((change) => change.kind === 'currentScene')) {
+    // Kept on the device first, so it is not lost without the network.
+    sent.push({ kind: 'currentScene' });
+    requests.push(
+      moveToPage(stageId, data.currentSceneId).then(
+        () => true,
+        () => false,
+      ),
+    );
+  }
+  // The chats are the learner's, not the course's: left to the regular save.
+  const course = changes.filter(({ kind }) => kind !== 'currentScene' && kind !== 'chats');
+  let losesChanges = false;
+  if (course.length > 0) {
+    const saver = courseSavingModule && courseSaver(stageId);
+    const has = (kind: PendingChange['kind']) => course.some((change) => change.kind === kind);
+    const result = saver?.saveOnUnload(courseSavingModule!.currentContent(saver, data), {
+      pages: new Set(course.flatMap((change) => (change.kind === 'scene' ? [change.sceneId] : []))),
+      structure: has('structure'),
+      stage: has('stage'),
+      outline: has('outline'),
+    });
+    losesChanges = result?.losesChanges ?? true;
+    if (result?.settled) {
+      sent.push(...course);
+      requests.push(result.settled);
     }
   }
-
-  if (documentChanges.length > 0) {
-    let store: KeepaliveDocumentStore | undefined;
-    try {
-      store = getDocumentStore() as unknown as KeepaliveDocumentStore;
-    } catch (error) {
-      log.warn('Document storage is unavailable for the unload write:', error);
-    }
-    for (const { change, body } of documentChanges) {
-      const bytes = utf8JsonBytes(omitUndefinedObjectMembers(body));
-      if (!store || keepaliveBytesInFlight + bytes > UNLOAD_KEEPALIVE_BUDGET_BYTES) {
-        deferred.push(change);
-        continue;
-      }
-      keepaliveBytesInFlight += bytes;
-      const request =
-        change.kind === 'stage'
-          ? store.putStage(stageId, body as Stage, { keepalive: true })
-          : store.putScene(stageId, body as Scene, { keepalive: true });
-      requests.push(
-        request
-          .then(
-            () => true,
-            (error: unknown) => {
-              log.warn(`Unload write of ${change.kind} for stage ${stageId} failed:`, error);
-              return false;
-            },
-          )
-          .finally(() => {
-            keepaliveBytesInFlight -= bytes;
-          }),
-      );
-      sent.push(change);
-    }
-  }
-
   return {
     sent,
-    deferred,
+    losesChanges,
     settled: Promise.all(requests).then((results) => results.every(Boolean)),
   };
 }
 
-/** @internal Test-only reset of the unload write's module state. */
-export function resetUnloadWriteStateForTests(): void {
-  storedDocuments.clear();
-  keepaliveBytesInFlight = 0;
-}
-
-/**
- * Load stage data from IndexedDB
- */
-export async function loadStageData(stageId: string): Promise<StageStoreData | null> {
+/** Read a course, and take what was read as the server's copy its saves are compared with. */
+export async function loadStageData(
+  stageId: string,
+  nativeChat = false,
+): Promise<StageStoreData | null> {
   try {
-    // Chat runtime data lives in a separate IndexedDB database. Keep the
-    // document available when that independent store is temporarily
-    // unavailable; a later chat load/save can recover without treating the
-    // already-loaded stage as missing. Read alongside the document, not after
-    // it: the chat read is several round trips of its own, and nothing about it
-    // depends on the document.
-    let chatSnapshot: ChatStorageSnapshot = { sessions: [], restoreMarker: undefined };
-    const chatsLoad = loadChatSessions(stageId, {
-      onSnapshot: (snapshot) => {
-        chatSnapshot = snapshot;
-      },
-    }).catch((error: unknown): ChatSession[] => {
-      log.warn(`Failed to load chat sessions for stage ${stageId}:`, error);
-      return [];
-    });
+    // Read chats alongside the document. A chat outage must not block the course.
+    let chatSnapshot: ChatStorageSnapshot = { stageId, sessions: [], restoreMarker: undefined };
+    const readChats = () =>
+      loadChatSessions(stageId, {
+        onSnapshot: (snapshot) => {
+          chatSnapshot = snapshot;
+        },
+      }).catch((error: unknown) => {
+        log.warn(`Failed to load chat sessions for stage ${stageId}:`, error);
+        return null;
+      });
+    const chatsLoad = readChats();
+    const positionLoad = loadPosition(stageId);
 
-    const access = await accessDocument(stageId);
-    const document = access.document;
+    const { document } = await accessDocument(stageId);
     if (!document) {
       log.info(`Stage not found: ${stageId}`);
       return null;
     }
-    if (!access.readOnlyLegacy) storedDocuments.add(stageId);
-    const currentScene = await loadCurrentScene(stageId);
-    const chats = await chatsLoad;
+    const position = await positionLoad;
+    // Retry once before mounting, so the UI and the deletion baseline see
+    // the same history. Never adopt another learner during a history retry.
+    let chats = await chatsLoad;
+    if (chats === null && (nativeChat || !chatSnapshot.learnerKey)) {
+      const first = chatSnapshot;
+      chats = await readChats();
+      if (first.learnerKey && first.learnerKey !== chatSnapshot.learnerKey) {
+        chatSnapshot = first;
+        chats = null;
+      }
+    }
+    chats ??= [];
+    if (nativeChat) chatSnapshot.managedTypes = ['qa', 'discussion'];
 
     log.info(`Loaded stage: ${stageId}, scenes: ${document.scenes.length}, chats: ${chats.length}`);
 
     // Deliberate defense-in-depth: persisted cursors can outlive scene deletion
     // or come from legacy storage, so never expose one absent from the document.
-    const storedCursor = currentScene?.sceneId ?? access.legacyCurrentSceneId;
+    const storedCursor = position?.sceneId;
     const currentSceneId =
       storedCursor && document.scenes.some((scene) => scene.id === storedCursor)
         ? storedCursor
         : (document.scenes[0]?.id ?? null);
 
+    setCourseSaver(
+      new CourseSaver(stageId, {
+        stage: document.stage,
+        scenes: document.scenes,
+        outline: document.outline as AppDocumentOutline | undefined,
+      }),
+    );
+    await courseSaving();
     return {
       stage: document.stage,
       scenes: document.scenes,
@@ -854,72 +556,67 @@ async function performStageDeletion(stageId: string): Promise<void> {
   // out, so dropping the record here loses nothing but the record.
   clearPendingMediaAllocations(stageId);
   let documentDeleted = false;
+  const removeCourse = async () => {
+    const document = await getDocumentStore().loadDocument(stageId);
+    // Lock order: per-stage document lock, then the exclusive runtime epoch.
+    await withRuntimeStorageExclusiveLockUntilSettled(async (releaseCaller) => {
+      try {
+        // Collect scene ids before deletion so we can sweep per-scene localStorage
+        // keys (quiz draft / submitted answers / graded results).
+        const sceneIds = [...new Set(document?.scenes.map((s) => s.id) ?? [])];
+
+        await courseLibrary.deleteCourse(stageId);
+        documentDeleted = true;
+
+        // Local cache only, and intentionally after the authoritative
+        // delete: liveness for the globally keyed audio rows is proved
+        // against the documents that survive, which requires this one to
+        // already be gone. The registry entries the document named are
+        // released by the server's own pass once the grace elapses.
+        await clearStageMediaCache(stageId);
+
+        // What this device keeps of the learner's position. Runtime rows of
+        // every kind are removed by the all-kind cascade below.
+        try {
+          await forgetPosition(stageId);
+        } catch (error) {
+          log.warn(`Failed to clear the position in stage ${stageId}:`, error);
+        }
+
+        // Sweep quiz persistence keys for each deleted scene.
+        for (const sceneId of sceneIds) {
+          clearAllForScene(stageId, sceneId);
+        }
+
+        // Learner-runtime data is a separate store, so it is cascaded after
+        // the document: a runtime failure must not undo the deletion (the
+        // helper warns instead of throwing).
+        const runtimeDeletion = beginStageRuntimeDeletionSafely(stageId);
+        await runtimeDeletion.completion;
+        try {
+          await clearStageDrainWatermarks(stageId);
+        } catch (error) {
+          log.warn(`Failed to clear PBL drain watermarks for stage ${stageId}:`, error);
+        }
+
+        log.info(`Deleted stage: ${stageId}`);
+        releaseCaller(undefined);
+        // The public deletion remains bounded, but this callback deliberately
+        // retains the exclusive lock until a late runtime cascade can no longer
+        // delete data written after the caller was released.
+        await runtimeDeletion.settlement;
+      } catch (error) {
+        log.error('Failed to delete stage:', error);
+        throw error;
+      }
+    });
+  };
   try {
-    // storageSharedLockHeld: the cascade below holds the EXCLUSIVE epoch, which
-    // subsumes the shared one — the generation-guarded store must not re-acquire
-    // shared inside it (self-deadlock against our own exclusive hold).
-    await mutateDocument(
-      stageId,
-      async (document, store) =>
-        // Lock order: per-stage document lock, then the exclusive runtime epoch.
-        withRuntimeStorageExclusiveLockUntilSettled(async (releaseCaller) => {
-          try {
-            // Collect scene ids before deletion so we can sweep per-scene localStorage
-            // keys (quiz draft / submitted answers / graded results).
-            const sceneIds = [...new Set(document?.scenes.map((s) => s.id) ?? [])];
-
-            await store.deleteDocument(stageId);
-            documentDeleted = true;
-
-            // Local cache only, and intentionally after the authoritative
-            // delete: liveness for the globally keyed audio rows is proved
-            // against the documents that survive, which requires this one to
-            // already be gone. The registry entries the document named are
-            // released by the server's own pass once the grace elapses.
-            await clearStageMediaCache(stageId);
-
-            // Clear the device-scoped playback cursor. Runtime rows of every
-            // kind are removed by the all-kind cascade below.
-            try {
-              await clearCursor(stageId);
-            } catch (error) {
-              log.warn(`Failed to clear playback cursor for stage ${stageId}:`, error);
-            }
-            try {
-              await clearCurrentScene(stageId);
-            } catch (error) {
-              log.warn(`Failed to clear editor current scene for stage ${stageId}:`, error);
-            }
-
-            // Sweep quiz persistence keys for each deleted scene.
-            for (const sceneId of sceneIds) {
-              clearAllForScene(sceneId);
-            }
-
-            // Learner-runtime data is a separate store, so it is cascaded after
-            // the document: a runtime failure must not undo the deletion (the
-            // helper warns instead of throwing).
-            const runtimeDeletion = beginStageRuntimeDeletionSafely(stageId);
-            await runtimeDeletion.completion;
-            try {
-              await clearStageDrainWatermarks(stageId);
-            } catch (error) {
-              log.warn(`Failed to clear PBL drain watermarks for stage ${stageId}:`, error);
-            }
-
-            log.info(`Deleted stage: ${stageId}`);
-            releaseCaller(undefined);
-            // The public deletion remains bounded, but this callback deliberately
-            // retains the exclusive lock until a late runtime cascade can no longer
-            // delete data written after the caller was released.
-            await runtimeDeletion.settlement;
-          } catch (error) {
-            log.error('Failed to delete stage:', error);
-            throw error;
-          }
-        }),
-      { storageSharedLockHeld: true },
-    );
+    await withDocumentLock(stageId, removeCourse).catch((error: unknown) => {
+      // Without Web Locks (a page not served over HTTPS, an older webview) nothing ran yet.
+      if (error instanceof DocumentLockUnavailableError) return removeCourse();
+      throw error;
+    });
   } catch (error) {
     // If the deletion failed before the document was removed, the stage still
     // exists — lift the deleted flag so subsequent edits persist normally,
@@ -969,49 +666,16 @@ async function performStageDeletion(stageId: string): Promise<void> {
  * The generic `GET /api/persistence/documents` listing is deliberately refused
  * server-side (`403 FORBIDDEN_DOCUMENTS`): the capability model serves reads by
  * id and listings owner-only, so the course list must not ask for an unscoped
- * listing at all. `GET /api/stages` IS the owner listing — it resolves the
- * owner from the same cookie the workbench uses and returns that owner's stage
- * documents, each with the folder it is filed in.
+ * listing at all. The Runtime's course list IS the owner listing — the web
+ * server resolves the owner from the same cookie the workbench uses — and each
+ * course carries the folder it is filed in. It comes in pages and is read
+ * whole: the search and the folder counts need every course.
  */
-/**
- * Validate the listing's optional `tagsByStageId` map: keep only entries that
- * are non-empty arrays of non-empty strings, trimmed. Anything else (missing
- * map, a wrong-shaped value) reads as "no tags anywhere".
- */
-function readTagsByStageId(value: unknown): Record<string, string[]> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
-  const result: Record<string, string[]> = {};
-  for (const [stageId, tags] of Object.entries(value as Record<string, unknown>)) {
-    if (!Array.isArray(tags)) continue;
-    const cleaned = tags.flatMap((tag) => {
-      if (typeof tag !== 'string') return [];
-      const trimmed = tag.trim();
-      return trimmed ? [trimmed] : [];
-    });
-    if (cleaned.length > 0) result[stageId] = cleaned;
-  }
-  return result;
-}
-
 export async function listStages(): Promise<StageListItem[]> {
   try {
-    const res = await fetch('/api/stages', { credentials: 'include' });
-    if (!res.ok) {
-      throw new Error(`Failed to list owner stages: HTTP ${res.status}`);
-    }
-    const body = (await res.json().catch(() => null)) as {
-      stages?: unknown;
-      tagsByStageId?: unknown;
-    } | null;
-    if (!body || !Array.isArray(body.stages)) {
-      throw new Error('Malformed /api/stages response: expected { stages: [...] }');
-    }
-    // Tags are a best-effort add-on: a missing or malformed map simply leaves
-    // every course without them.
-    const tagsByStageId = readTagsByStageId(body.tagsByStageId);
-    return (body.stages as DocumentSummary[])
+    return (await courseLibrary.listCourses())
       .map((item) => {
-        const tags = tagsByStageId[item.id];
+        const tags = item.tags;
         const base: StageListItem = {
           id: item.id,
           name: item.name,
@@ -1021,7 +685,8 @@ export async function listStages(): Promise<StageListItem[]> {
           ...(item.description !== undefined ? { description: item.description } : {}),
           ...(item.interactiveMode !== undefined ? { interactiveMode: item.interactiveMode } : {}),
           ...(item.taskEngineMode !== undefined ? { taskEngineMode: item.taskEngineMode } : {}),
-          ...(tags ? { tags } : {}),
+          ...(tags && tags.length > 0 ? { tags } : {}),
+          ...(item.owned === false ? { isOwner: false } : {}),
         };
         return item.folderId ? { ...base, folderId: item.folderId } : base;
       })
@@ -1381,22 +1046,6 @@ export async function loadCourseCover(
 }
 
 /**
- * Rename a stage (updates only the name field in IndexedDB)
- */
-export async function renameStage(stageId: string, newName: string): Promise<void> {
-  try {
-    await mutateDocument(stageId, async (document, store) => {
-      if (!document) throw new Error(`Stage not found: ${stageId}`);
-      await store.putStage(stageId, { ...document.stage, name: newName, updatedAt: Date.now() });
-    });
-    log.info(`Renamed stage ${stageId} to "${newName}"`);
-  } catch (error) {
-    log.error('Failed to rename stage:', error);
-    throw error;
-  }
-}
-
-/**
  * Check if stage exists
  */
 export async function stageExists(stageId: string): Promise<boolean> {
@@ -1411,141 +1060,104 @@ export async function stageExists(stageId: string): Promise<boolean> {
 // ==================== Course Folders ====================
 //
 // Folders are course-grouping metadata owned by the same owner as the courses.
-// The list and every folder mutation go through the owner-scoped
-// `/api/folders` routes — the same store the workspace rail and the agent's
-// `create_folder` tool write to — and membership through
-// `/api/folders/members`. A course with no membership is unfiled.
-
-/** The wire shape of the owner-scoped folder routes (`/api/folders`). */
-type FolderRouteBody = {
-  readonly error?: { readonly code?: unknown; readonly message?: unknown };
-  readonly folder?: FolderRecord;
-  readonly folders?: readonly FolderRecord[];
-  readonly removedStageIds?: readonly string[];
-};
-
-/**
- * Map a route refusal (`{ error: { code, message } }`) onto the shared
- * `FolderNameError`, so every dialog maps one error type.
- */
-function folderRouteError(body: FolderRouteBody | null | undefined): Error {
-  const code = body?.error?.code;
-  const message = typeof body?.error?.message === 'string' ? body.error.message : undefined;
-  if (code === 'FOLDER_NAME_DUPLICATE') {
-    return new FolderNameError(message ?? 'A folder with this name already exists', 'duplicate');
-  }
-  if (code === 'FOLDER_NAME_TOO_LONG') {
-    return new FolderNameError(message ?? 'Folder name is too long', 'tooLong');
-  }
-  if (code === 'FOLDER_NAME_EMPTY') {
-    return new FolderNameError(message ?? 'Folder name must not be empty', 'empty');
-  }
-  if (code === 'FOLDER_LIMIT_REACHED') {
-    return new FolderNameError(message ?? 'Folder count limit reached', 'limit');
-  }
-  return new Error(message ?? 'folder request failed');
-}
-
-/** The owner-scoped routes return the reference's `FolderItem` (row + userKey). */
-function toFolderRecord(folder: FolderRecord): FolderRecord {
-  return {
-    id: folder.id,
-    name: folder.name,
-    order: folder.order,
-    createdAt: folder.createdAt,
-    updatedAt: folder.updatedAt,
-  };
-}
+// The list and every folder change go through the course library of the Runtime
+// (`lib/course-library-client.ts`) — the same store the agent's `create_folder`
+// tool writes to. A course with no folder is unfiled.
 
 /**
  * List the owner's folders, ordered by their `order` field (ascending).
  */
-export async function listFolders(): Promise<FolderRecord[]> {
-  const res = await fetch('/api/folders', { credentials: 'include' });
-  if (!res.ok) {
-    throw new Error(`Failed to list owner folders: HTTP ${res.status}`);
-  }
-  const body = (await res.json().catch(() => null)) as FolderRouteBody | null;
-  if (!body || !Array.isArray(body.folders)) {
-    throw new Error('Malformed /api/folders response: expected { folders: [...] }');
-  }
-  return body.folders.map(toFolderRecord);
+export function listFolders(): Promise<FolderRecord[]> {
+  return courseLibrary.listFolders();
 }
 
 /**
- * Create a folder. The route validates the name (width + uniqueness) and the
- * count limit inside its owner-scoped transaction; its refusals map onto
+ * Create a folder. The server validates the name (width + uniqueness) and the
+ * count limit in the transaction that creates it; its refusals are a
  * `FolderNameError`.
  */
 export async function createFolder(name: string): Promise<FolderRecord> {
-  const res = await fetch('/api/folders', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name }),
+  const id = await courseLibrary.createFolder(name);
+  log.info(`Created folder "${name}" (${id})`);
+  // A command answers a receipt, not the folder. The folder exists by now, so
+  // failing to read it back must not be reported as failing to create it.
+  const folders = await courseLibrary.listFolders().catch((error: unknown) => {
+    log.warn('Failed to read the created folder back:', error);
+    return [];
   });
-  const body = (await res.json().catch(() => null)) as FolderRouteBody | null;
-  if (!res.ok) throw folderRouteError(body);
-  if (!body?.folder) {
-    throw new Error('Malformed /api/folders response: expected { folder: { ... } }');
-  }
-  log.info(`Created folder "${name}" (${body.folder.id})`);
-  return toFolderRecord(body.folder);
+  const now = Date.now();
+  return (
+    folders.find((folder) => folder.id === id) ?? {
+      id,
+      name: name.trim(),
+      order: now, // after every other folder
+      createdAt: now,
+      updatedAt: now,
+    }
+  );
 }
 
-/** Rename a folder (`PATCH /api/folders/:id`); refusals map onto `FolderNameError`. */
+/** Rename a folder; a refused name is a `FolderNameError`. */
 export async function renameFolder(id: string, name: string): Promise<void> {
-  const res = await fetch(`/api/folders/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name }),
-  });
-  if (!res.ok) {
-    throw folderRouteError((await res.json().catch(() => null)) as FolderRouteBody | null);
-  }
+  await courseLibrary.renameFolder(id, name);
   log.info(`Renamed folder ${id} to "${name}"`);
 }
 
 export type DeleteFolderMode = 'ungroup' | 'remove';
 
 /**
- * Delete a folder (`DELETE /api/folders/:id`).
+ * A folder was to be deleted with its courses, and one of them could not be.
+ * The folder is still there, with every course that was not deleted in it.
+ */
+export class FolderCoursesNotDeletedError extends Error {
+  constructor(
+    /** How many of the courses were deleted before that. */
+    readonly deleted: number,
+    readonly total: number,
+    cause: unknown,
+  ) {
+    super(`Deleted ${deleted} of ${total} courses of the folder`, { cause });
+    this.name = 'FolderCoursesNotDeletedError';
+  }
+}
+
+/**
+ * Delete a folder.
  *
  * - `'ungroup'` (default): drop the folder; its courses become unfiled.
- * - `'remove'`: drop the folder AND delete every course that was filed in it.
- *   The route returns the captured member ids, and each runs through
- *   {@link deleteStageData} so the full deletion cascade (document, runtime,
- *   device-local caches) applies.
+ * - `'remove'`: delete every course filed in it, then the folder. Each course
+ *   runs through {@link deleteStageData} so the full deletion cascade
+ *   (document, runtime, device-local caches) applies. The first one that
+ *   cannot be deleted ends it with a {@link FolderCoursesNotDeletedError}.
  */
 export async function deleteFolder(id: string, mode: DeleteFolderMode = 'ungroup'): Promise<void> {
-  const res = await fetch(`/api/folders/${encodeURIComponent(id)}?mode=${mode}`, {
-    method: 'DELETE',
-  });
-  const body = (await res.json().catch(() => null)) as FolderRouteBody | null;
-  if (!res.ok) throw folderRouteError(body);
   if (mode === 'remove') {
-    const removedStageIds = body?.removedStageIds ?? [];
-    await Promise.all(removedStageIds.map((stageId) => deleteStageData(stageId)));
+    const courses = (await courseLibrary.listCourses()).filter((course) => course.folderId === id);
+    for (const [deleted, course] of courses.entries()) {
+      try {
+        await deleteStageData(course.id);
+      } catch (error) {
+        throw new FolderCoursesNotDeletedError(deleted, courses.length, error);
+      }
+    }
   }
+  await courseLibrary.deleteFolder(id);
   log.info(`Deleted folder ${id} (mode=${mode})`);
 }
 
 /**
  * Move a course into a folder, or out of all folders when `folderId` is
- * `undefined` (`POST /api/folders/members`). Idempotent. The route checks that
- * the folder exists and belongs to the owner; a missing folder is refused.
+ * `undefined`. Idempotent. The server checks that the folder exists and
+ * belongs to the owner; a missing folder is refused.
  */
 export async function setStageFolder(stageId: string, folderId: string | undefined): Promise<void> {
-  const res = await fetch('/api/folders/members', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ stageId, folderId: folderId ?? null }),
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as FolderRouteBody | null;
-    if (body?.error?.code === 'FOLDER_NOT_FOUND') {
-      throw new Error(`Folder not found: ${folderId}`);
+  try {
+    await courseLibrary.moveCourse(stageId, folderId ?? null);
+  } catch (error) {
+    if ((error as { code?: unknown }).code === 'FOLDER_NOT_FOUND') {
+      throw new Error(`Folder not found: ${folderId}`, { cause: error });
     }
-    throw folderRouteError(body);
+    throw error;
   }
   log.info(`Set stage ${stageId} folder -> ${folderId ?? '(unfiled)'}`);
 }

@@ -10,13 +10,15 @@ import { useAgentRegistry, whenAgentRegistryLoaded } from '@/lib/orchestration/r
 import { useSettingsStore } from '@/lib/store/settings';
 import { useUserProfileStore } from '@/lib/store/user-profile';
 
-import { RunApiError, startGenerationRun, type StartRunInput } from './api';
-import type { RunSnapshot } from './types';
+import { startGenerationRun, type StartRunInput } from './api';
 
 /** A start refused before anything was submitted; `reason` is the translation key that says why. */
 export class RunStartRefusedError extends Error {
   constructor(
-    readonly reason: 'generation.customAgentsUnavailable',
+    readonly reason:
+      | 'generation.customAgentsUnavailable'
+      | 'generation.modelSettingsUnavailable'
+      | 'toolbar.materialUnavailable',
     readonly values: Record<string, string | number> = {},
   ) {
     super(reason);
@@ -71,13 +73,14 @@ export async function startClassicRun(input: {
   interactive: boolean;
   taskEngine: boolean;
   capabilities: ModelCapabilities;
-}): Promise<RunSnapshot> {
+}): Promise<{ id: string }> {
   const agents = await selectedRunAgents();
   const materialIds = [...input.materialIds];
 
   const profile = useUserProfileStore.getState();
   const learnerProfile =
-    profile.nickname || profile.bio
+    // Empty here says that there is nothing to know, once the server's has been read.
+    profile.nickname || profile.bio || profile.ownerCopy?.saved
       ? {
           ...(profile.nickname ? { nickname: profile.nickname } : {}),
           ...(profile.bio ? { bio: profile.bio } : {}),
@@ -100,9 +103,4 @@ export async function startClassicRun(input: {
     // open.
     outlineReview: settings.reviewOutlineEnabled ? 'wait' : 'countdown',
   });
-}
-
-/** A start the server answered with a refusal (a 4xx): no run exists for it. */
-export function startDefinitelyRefused(error: unknown): boolean {
-  return error instanceof RunApiError && error.status >= 400 && error.status < 500;
 }

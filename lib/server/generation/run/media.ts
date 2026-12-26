@@ -25,7 +25,10 @@ import { ModelAuthorizationError } from '@/lib/server/model-config/model-authori
 import { isAbortError } from '@openmaic/generation';
 import { toAssetId } from '@openmaic/storage';
 
-import { rewriteSceneMediaReference } from '@/lib/media/generated-media-references';
+import {
+  rewriteSceneMediaReference,
+  rewriteStageMediaReference,
+} from '@/lib/media/generated-media-references';
 import { ASSET_QUOTA_EXCEEDED } from '@/lib/media/media-failure';
 import type { MediaGenerationRequest } from '@/lib/media/types';
 import { createLogger } from '@/lib/logger';
@@ -34,10 +37,17 @@ import { getServerPersistenceProvider } from '@/lib/persistence/server-provider'
 import { classifyHostFailure } from '@/lib/server/generation-run-hooks/runtime';
 import { StepRefusal } from '@/lib/server/generation/steps/context';
 import { storeGeneratedAsset } from '@/lib/server/store-generated-asset';
-import type { Scene } from '@/lib/types/stage';
+import type { Scene, Stage } from '@/lib/types/stage';
+
+import {
+  hostErrorCode,
+  type ErrorCode,
+  type HostErrorCode,
+} from '@/runtime/contract/schema/error-codes';
 
 import { withDeadline } from './deadline';
-import { isRetryableRunMedia, mediaStepId, type RunMediaItem } from './plan';
+import { runFailureCode } from './failure-code';
+import { isRetryableRunMedia, MEDIA_ELEMENT_REMOVED, mediaStepId, type RunMediaItem } from './plan';
 import type { RunMediaConnections, RunStepServices } from './services';
 import {
   commitGenerationRunIn,
@@ -56,9 +66,8 @@ import type {
 const log = createLogger('GenerationRunMedia');
 
 /**
- * The budget of one image or video: the 300 s the image and video routes
- * declared on platforms that enforce one. A resumed video wait
- * gets a fresh one, as the provider's poll budget does.
+ * The budget of one image or video. A resumed video wait gets a fresh one, as
+ * the provider's poll budget does.
  */
 export const MEDIA_DEADLINE_MS = 300_000;
 
@@ -130,16 +139,15 @@ export function mayGenerate(
 }
 
 /**
- * What a failed item is remembered by: the code and the fixed message the
- * browser's generation route answers with (a provider's own error text is
- * only logged), so the element shows the same state and the same Retry rule.
+ * What a failed item is remembered by: its code, which the element says why
+ * by, and a fixed message (a provider's own error text is only logged).
  * A failure the host classified as its own keeps the host's code and message
  * (and its Retry).
  */
 export function mediaFailure(
   error: unknown,
   mediaType: 'image' | 'video',
-): { message: string; errorCode?: string } {
+): { message: string; errorCode?: ErrorCode | HostErrorCode } {
   if (error instanceof ModelAuthorizationError)
     return { message: error.message, errorCode: error.code };
   const label = mediaType === 'image' ? 'Image' : 'Video';
@@ -148,13 +156,13 @@ export function mediaFailure(
     return {
       message:
         error instanceof Error && error.message ? error.message : `${label} generation failed`,
-      errorCode: host.errorCode,
+      errorCode: hostErrorCode(host.errorCode),
     };
   }
   if (error instanceof StepRefusal) {
-    const codes: Record<string, string> = {
+    const codes: Record<string, ErrorCode> = {
       'missing-api-key': 'MISSING_API_KEY',
-      'missing-model': 'MISSING_MODEL',
+      'missing-model': 'MODEL_CONFIG_INVALID',
       'task-connection-changed': 'TASK_CONNECTION_CHANGED',
       'invalid-options': 'INVALID_REQUEST',
     };
@@ -171,7 +179,11 @@ export function mediaFailure(
       errorCode: 'CONTENT_SENSITIVE',
     };
   }
-  return { message: `${label} generation failed` };
+  const { errorCode } = runFailureCode(error);
+  return {
+    message: `${label} generation failed`,
+    ...(errorCode !== 'INTERNAL_ERROR' ? { errorCode } : {}),
+  };
 }
 
 /** Whether the owner's asset pool still holds an allocation (a pending one expires). */
@@ -193,12 +205,22 @@ export function placeInScene(
   elementId: string,
   stored: { assetId: string; posterAssetId?: string },
 ): boolean {
-  return rewriteSceneMediaReference(scene, {
-    placeholderRef: elementId,
-    assetId: stored.assetId,
-    ...(stored.posterAssetId ? { posterAssetId: stored.posterAssetId } : {}),
-  });
+  return rewriteSceneMediaReference(scene, rewriteOf(elementId, stored));
 }
+
+/** {@link placeInScene} for the whiteboard of the course itself. */
+export function placeOnWhiteboard(
+  stage: Stage,
+  elementId: string,
+  stored: { assetId: string; posterAssetId?: string },
+): boolean {
+  return rewriteStageMediaReference(stage, rewriteOf(elementId, stored));
+}
+
+const rewriteOf = (
+  elementId: string,
+  { assetId, posterAssetId }: { assetId: string; posterAssetId?: string },
+) => ({ placeholderRef: elementId, assetId, ...(posterAssetId ? { posterAssetId } : {}) });
 
 /** What the lane needs from the engine executing its run. */
 export interface MediaLaneContext {
@@ -227,6 +249,8 @@ export interface MediaLaneContext {
     checkpoint: Extract<GenerationRunMediaCheckpoint, { status: 'done' }>,
     events: NewGenerationRunEvent[],
   ): Promise<boolean>;
+  /** Asked before an item is generated: does the course still wait for it? */
+  wanted(elementId: string): Promise<boolean>;
   /** Asked between items: stop after the item in hand (the run is pausing). */
   stopping(): boolean;
   /** Told the item the lane works on now. */
@@ -266,6 +290,20 @@ export async function runMediaLane(ctx: MediaLaneContext): Promise<void> {
     attempted.add(item.request.elementId);
     ctx.onItemStarted?.(item);
     await ctx.refreshOwner();
+    if (!(await ctx.wanted(item.request.elementId))) {
+      const { elementId, type: mediaType } = item.request;
+      const removed: GenerationRunMediaCheckpoint = {
+        mediaType,
+        status: 'failed',
+        message: `The course no longer waits for this ${mediaType}`,
+        errorCode: MEDIA_ELEMENT_REMOVED,
+      };
+      await ctx.commit({
+        step: { id: mediaStepId(elementId), output: removed },
+        events: [mediaEvent(elementId, removed)],
+      });
+      continue;
+    }
     const outcome = await generateItem(ctx, item, checkpointOf(item)!, connections);
     if (outcome.stored) {
       // Placing is not part of the item's failure: bytes that are stored stay
@@ -338,7 +376,7 @@ async function generateItem(
     return {};
   }
   if (slot.status === 'refused') {
-    // What the route answers for this slot (an endpoint or a credential it refuses).
+    // The slot cannot be used as configured (an endpoint or a credential it refuses).
     await record({ mediaType, status: 'failed', message: slot.message, errorCode: slot.errorCode });
     return {};
   }

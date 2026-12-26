@@ -3,10 +3,11 @@
  *
  * Four points where a host adds product behavior without forking a route:
  *
- * - {@link PersistenceHooks.authorizeCreate} / {@link PersistenceHooks.onCreate}:
- *   refuse, or add side effects to, the creation of a course, inside the
- *   transaction that creates it.
- * - {@link LibraryProvider}: which courses `GET /api/stages` lists.
+ * - {@link CourseHooks}: admit or refuse the creation of a course and attach
+ *   attributes to it, hear of it once it is created, and decide who besides
+ *   its owner may read it.
+ * - {@link LibraryProvider}: which courses the Runtime's `GET /v1/courses` lists
+ *   besides the owner's own.
  * - {@link BeforeAssetAllocate}: refuse an asset upload before anything is
  *   stored or counted against a quota.
  * - {@link AssetByteStoreRegistration}: the byte layer asset bytes live in, for
@@ -27,7 +28,8 @@ export type { Queryable };
  * Who a document write is performed for. Discriminated by `source`, so a hook
  * cannot mistake one kind of write for the other:
  *
- * - `'request'`: a request-driven write (`/api/persistence`, `/api/stages`).
+ * - `'request'`: a request-driven write (`/api/persistence`, `/api/stages/{id}/copy`,
+ *   a command of the Runtime).
  *   `principal` is what the owner identity seam resolved for that request.
  * - `'background'`: an agent run writing on the owner's behalf after the
  *   request that started it has ended. A run records only the owner id, so
@@ -49,44 +51,121 @@ export type DocumentActor =
       readonly principal?: undefined;
     };
 
-/** The answer of {@link PersistenceHooks.authorizeCreate}. */
-export type CreateDecision =
-  | { readonly allow: true }
+/**
+ * String key/value pairs a host attaches to a course when it admits it, kept
+ * in `course_host_attributes`. Never shown to the course's owner.
+ */
+export type CourseAttributes = Readonly<Record<string, string>>;
+
+/** A course being created, as {@link CourseHooks} is told about it. */
+export interface CourseCreateContext {
+  readonly actor: DocumentActor;
+  readonly courseId: string;
+}
+
+/** The answer of {@link CourseHooks.authorizeCreate}. */
+export type CourseCreateDecision =
+  | {
+      readonly allow: true;
+      /** Stored with the course (at most 8 KiB as JSON). */
+      readonly attributes?: CourseAttributes;
+    }
   | {
       readonly allow: false;
       /** Shown to the client in the `403 CREATE_REFUSED` error body. */
       readonly message?: string;
     };
 
+/** Who wants to read which course, as {@link CourseHooks.authorizeRead} is asked. */
+export interface CourseReadContext {
+  /**
+   * The reader. For a read that has no request (an agent run, the report of a
+   * project) it is known by its owner id alone: `channel` is `'stored'`, and
+   * roles a request would have brought are missing. Decide by `ownerId` where
+   * that matters.
+   */
+  readonly principal: OwnerPrincipal;
+  readonly courseId: string;
+  /** Who owns the course; never the reader. */
+  readonly ownerId: string;
+}
+
+/** The answer of {@link CourseHooks.authorizeRead}. */
+export type CourseReadDecision = { readonly allow: boolean };
+
 /**
- * Called inside the transaction that creates a course. `tx` is that
- * transaction: statements on it commit or roll back with the course.
+ * A host's say in the creation and the reading of courses. It never receives core's database
+ * transaction: what must exist exactly when the course does goes into the
+ * attributes, and the host writes its own tables on its own connection.
  */
-export type DocumentCreateHook<T> = (
-  tx: Queryable,
-  actor: DocumentActor,
-  stageId: string,
-) => Promise<T>;
+export interface CourseHooks {
+  /**
+   * May this actor create this course? Called once per created course, before
+   * it commits. A refusal rolls the creation back and answers
+   * `403 CREATE_REFUSED`. The creation holds locks while it waits, so answer
+   * fast: a throw, a malformed answer or none within 5 seconds fails the
+   * creation with a `500`, and nothing is created. No other connection sees
+   * the course yet, so rows that reference it belong in {@link onCreated}.
+   */
+  authorizeCreate?(context: CourseCreateContext): Promise<CourseCreateDecision>;
+  /**
+   * Told once a course was created and committed, with the attributes
+   * {@link authorizeCreate} attached.
+   *
+   * Best effort and **at most once: a call can be missed.** A process that
+   * stops between the commit and the call never repeats it, and a throw or a
+   * rejection is logged and ignored. So:
+   *
+   * - write what it does so that it can run again (an upsert), and repeat it
+   *   for missed courses from the stored attributes;
+   * - do not make an owner's access to its own course depend on it. Core lists
+   *   and serves an owner's courses from its own ownership records.
+   *
+   * Not awaited: the response of the creation can arrive first.
+   */
+  onCreated?(
+    event: CourseCreateContext & { readonly attributes: CourseAttributes },
+  ): void | Promise<void>;
+  /**
+   * May this principal read this course of another owner? Without it, whoever
+   * knows a course's id may. A refusal answers as a course that does not
+   * exist, for the course, its state, a copy of it and its media.
+   *
+   * Also asked when a course names a file of the old shared partition that other
+   * courses use, so that a refused file cannot be read through a course of
+   * one's own.
+   *
+   * Not asked about an owner reading its own course, nor for a list. Asked at
+   * every read, so often more than once for one page of a course: once for
+   * each image and recording too. Keep it fast. A throw, a malformed answer or
+   * none within 5 seconds fails the read.
+   */
+  authorizeRead?(context: CourseReadContext): Promise<CourseReadDecision>;
+}
 
 /** What {@link LibraryProvider.list} is given. */
 export interface LibraryListContext {
   readonly principal: OwnerPrincipal;
-  /** A pooled connection for the provider's own reads. Not a transaction. */
+  /**
+   * A pooled connection for the provider's own reads. Not a transaction.
+   *
+   * @deprecated Read the host's tables on the host's own connection.
+   */
   readonly queryable: Queryable;
   /** The default listing: the ids of the principal's own live courses. */
   ownedStageIds(): Promise<string[]>;
 }
 
 /**
- * Which courses `GET /api/stages` lists for a principal.
+ * Which courses the Runtime lists for a principal besides its own
+ * (`GET /v1/courses`), and lets it read (`lib/server/courses/access.ts`).
  *
- * The provider chooses ids; it does not build list items. The route turns the
- * ids into the same `DocumentSummary` items it has always returned, in the
- * order the provider gave (duplicates keep their first position), and drops
- * every id the document read path would refuse -- one without an ownership
- * row, or a deleted course. A provider therefore cannot make a course appear
- * that `GET /api/stages/{id}` would not serve. `folderId` is reported only for
- * the principal's own courses: another owner's folder means nothing here.
+ * The provider chooses ids; it does not build list items. The Runtime lists
+ * them among the owner's own courses, the last changed first, without
+ * duplicates, and drops every id that names no live course -- one without an
+ * ownership row, or a deleted course. A provider cannot hide the principal's
+ * own courses. `folderId` is reported only for the principal's own courses:
+ * another owner's folder means nothing here.
  *
  * Reads are capability-by-id, so listing an id is handing it out: a provider
  * lists another owner's course only when the principal is entitled to know
@@ -120,16 +199,15 @@ export interface AssetAllocateRequest {
  * Called for every request that stores asset bytes over
  * `/api/persistence/assets` -- an allocation (`POST /assets`) or a replace
  * (`PUT /assets/{id}/content`) -- after the owner is resolved and before the
- * upload body is read: no bytes are stored and no quota is counted yet. Project
- * packages a classroom import installs through `/api/pbl/v3/packages` are
- * admitted here too (`operation: 'create'`), once per request, after the body is
- * read and validated and before they are stored; a refusal fails that import.
+ * upload body is read: no bytes are stored and no quota is counted yet.
  * Resolve `undefined` to let the upload proceed, or a `Response` to answer the
  * request with it instead.
  *
- * Scope: HTTP uploads. Media an agent run generates on the server (images,
- * videos) is stored by the run directly; it is bounded by the per-owner quota
- * and by which generation tools the deployment enables, not by this hook.
+ * Scope: HTTP uploads. A course package is asked about as a whole instead
+ * (`authorizeUpload` of the generation run hooks). Media an agent run generates
+ * on the server (images, videos) is stored by the run directly; it is bounded
+ * by the per-owner quota and by which generation tools the deployment enables,
+ * not by this hook.
  */
 export type BeforeAssetAllocate = (
   principal: OwnerPrincipal,
@@ -140,19 +218,8 @@ export type BeforeAssetAllocate = (
 export interface PersistenceHooks {
   /** Short label for logs and boot errors. */
   readonly name: string;
-  /**
-   * May this actor create this course? Called once per created course, inside
-   * the create transaction, after the course rows are written and before
-   * {@link onCreate}. A refusal rolls the transaction back and answers
-   * `403 CREATE_REFUSED`.
-   */
-  readonly authorizeCreate?: DocumentCreateHook<CreateDecision>;
-  /**
-   * Side effects that must exist exactly when the course does. Called once per
-   * created course, inside the create transaction, after
-   * {@link authorizeCreate} allowed it. A throw rolls the whole create back.
-   */
-  readonly onCreate?: DocumentCreateHook<void>;
+  /** The creation of courses. */
+  readonly courses?: CourseHooks;
   readonly library?: LibraryProvider;
   readonly beforeAssetAllocate?: BeforeAssetAllocate;
 }

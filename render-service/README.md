@@ -6,7 +6,7 @@ The main app compiles a classroom to a self-contained Hyperframes project ZIP
 (`index.html` + `assets/` + vendored GSAP) entirely in the browser. This service
 takes that ZIP and renders it to an MP4 with [`@hyperframes/producer`], which
 drives headless Chromium (frame capture) + FFmpeg (encode). It runs in its own
-Node 22 container because the producer needs Node ≥ 22, Chromium, and FFmpeg —
+Node 24 container because the producer needs Node ≥ 22, Chromium, and FFmpeg —
 none of which belong in the Next.js runtime.
 
 It is an **opt-in capability**: when the app has no `RENDER_SERVICE_URL`
@@ -57,6 +57,12 @@ and checks each job response as defense in depth. An unmarked response,
 including a namespace 404 from an old instance, is reported as a service error.
 A reverse proxy must never add this marker; it is an assertion made by the
 render service itself.
+
+The app keeps every export in its own queue in PostgreSQL and sends one only
+while `/health` reports `accepting`. Set `RENDER_MAX_QUEUE` to
+`RENDER_MAX_CONCURRENCY`, as the Compose deployment does, so that waiting
+exports stay in the app's queue and survive a restart of this service. The owner
+the app names is the id of the job in that queue.
 
 ### Admission: 429s and `/health`
 
@@ -317,7 +323,7 @@ with the same package/version layout.
 
 ### Standalone (development)
 
-Requires Node 22, Chromium's old headless shell, and FFmpeg on `PATH`. The
+Requires Node 24, Chromium's old headless shell, and FFmpeg on `PATH`. The
 standard profile checks for 8 GiB of available host/cgroup memory before
 listening:
 

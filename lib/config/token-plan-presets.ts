@@ -11,6 +11,8 @@
  * modality, is one entry here — no code changes (plan's extensibility principle).
  */
 
+import { OLIVE_API_BASE_URL, OLIVE_ORIGIN } from '@/lib/config/olive';
+import { tokenPlanPresetId } from '@/lib/config/preset-ids';
 import type { ProviderType } from '@/lib/types/provider';
 
 /** Loose grouping for the preset list UI. */
@@ -60,6 +62,21 @@ export interface TokenPlanModalityTarget {
   stageRoutes?: Record<string, string>;
 }
 
+/**
+ * How a plan is connected by signing in to an account rather than with a typed
+ * key. The provider serves the standard paths under `origin`
+ * (`/oauth/authorize`, `/oauth/token`, `/oauth/device_authorization`,
+ * `/oauth/revoke`), knows this app as a public client that may return to
+ * `http://127.0.0.1:<any port>/oauth/<plan id>/callback`, and issues an access
+ * token that serves as the plan's key.
+ */
+export interface TokenPlanAccount {
+  origin: string;
+  clientId: string;
+  /** Space-separated, as requested. */
+  scope: string;
+}
+
 export interface TokenPlanPreset {
   /** Stable id (React key, derives custom LLM provider id). */
   id: string;
@@ -68,13 +85,15 @@ export interface TokenPlanPreset {
   /** Optional vendor/docs link. */
   websiteUrl?: string;
   /** What the vendor calls the site `websiteUrl` opens, when not a console. */
-  consoleKind?: 'portal' | 'platform';
+  consoleKind?: 'portal' | 'platform' | 'subscription';
   /**
    * Optional plan subscription links (domestic / international). Rendered as a
    * links row in the plan panel; `websiteUrl` stays the generic manage-account
    * link.
    */
   subscribeUrls?: { domestic: string; international: string };
+  /** Set for a plan connected by signing in; it then takes no typed key. */
+  account?: TokenPlanAccount;
   /** Example key prefix shown in the settings input placeholder. */
   apiKeyPlaceholder?: string;
   /** Icon path under /public (optional). */
@@ -121,6 +140,7 @@ export const MODALITY_ORDER: TokenPlanModality[] = [
  * covered by the add-provider flow, and listing them under "Token Plan"
  * muddied the "one key, every modality" promise.
  *
+ * - Olive: LLM/image/video/TTS/ASR/document/web-search/web-fetch, connected by signing in.
  * - TokenDance: LLM/image/video/TTS/web-search through one gateway key.
  * - MiniMax: LLM/image/video/TTS/web-search adapters.
  * - Volcengine Ark Agent Plan: LLM/image/video/TTS/web-search via the plan key.
@@ -134,6 +154,50 @@ export const MODALITY_ORDER: TokenPlanModality[] = [
  * counterpart a plan key reaches; DeepSeek has one global endpoint.
  */
 export const TOKEN_PLAN_PRESETS: TokenPlanPreset[] = [
+  // ── Connected by signing in to an account ─────────────────────────────────
+  {
+    // One capability name per modality: the service decides what serves it.
+    id: 'olive',
+    name: 'Olive',
+    websiteUrl: `${OLIVE_ORIGIN}/subscription`,
+    consoleKind: 'subscription',
+    account: {
+      origin: OLIVE_ORIGIN,
+      clientId: 'openmaic-self-hosted',
+      scope: 'model:invoke subscription:read subscription:purchase',
+    },
+    icon: '/logos/olive.svg',
+    category: 'token_plan',
+    region: 'domestic',
+    modalities: {
+      llm: {
+        providerId: 'olive',
+        baseUrl: OLIVE_API_BASE_URL,
+        apiFormat: 'openai',
+        defaultModels: ['olive-chat'],
+      },
+      image: {
+        providerId: 'openai-image',
+        baseUrl: OLIVE_API_BASE_URL,
+        defaultModels: ['olive-image'],
+      },
+      video: {
+        providerId: 'olive-video',
+        baseUrl: OLIVE_API_BASE_URL,
+        defaultModels: ['olive-video'],
+      },
+      tts: { providerId: 'olive-tts', baseUrl: OLIVE_API_BASE_URL, defaultModels: ['olive-tts'] },
+      asr: {
+        providerId: 'openai-whisper',
+        baseUrl: OLIVE_API_BASE_URL,
+        defaultModels: ['olive-asr'],
+      },
+      document: { providerId: 'olive-document', baseUrl: OLIVE_API_BASE_URL },
+      webSearch: { providerId: 'olive', baseUrl: OLIVE_API_BASE_URL },
+      webFetch: { providerId: 'olive', baseUrl: OLIVE_API_BASE_URL },
+    },
+  },
+
   // ── Gateway token plan (one key, vendor wire formats) ─────────────────────
   {
     // TokenDance is a model gateway. Chat and image generation are
@@ -183,7 +247,7 @@ export const TOKEN_PLAN_PRESETS: TokenPlanPreset[] = [
       image: {
         providerId: 'seedream',
         baseUrl: 'https://tokendance.space/gateway/ark/v3',
-        defaultModels: ['seedream-5.0-lite', 'seedream-5.0-pro'],
+        defaultModels: ['seedream-5.0-flash', 'seedream-5.0-pro'],
       },
       video: {
         providerId: 'minimax-video',
@@ -590,4 +654,32 @@ export function tokenPlanSeedFingerprint(preset: TokenPlanPreset): string {
     video: m.video?.defaultModels,
     tts: [m.tts?.defaultModelId, m.tts?.defaultModels],
   });
+}
+
+/** Whether a provider preset is a plan connected by signing in, which takes no typed key. */
+export function isAccountPlanPreset(presetId: string): boolean {
+  return TOKEN_PLAN_PRESETS.some((plan) => plan.account && tokenPlanPresetId(plan.id) === presetId);
+}
+
+/** Whether an address is the service of a plan connected by signing in. */
+export function isAccountPlanAddress(baseUrl: string | undefined): boolean {
+  return (
+    !!baseUrl &&
+    TOKEN_PLAN_PRESETS.some(
+      (plan) =>
+        plan.account &&
+        Object.values(plan.modalities).some((modality) => modality?.baseUrl === baseUrl),
+    )
+  );
+}
+
+/**
+ * Whether a registry entry exists for one account plan only. Such an entry is
+ * named after its plan (`<plan id>` or `<plan id>-<service>`); it takes no key
+ * of its own, so it is not offered as a service by itself.
+ */
+export function isAccountPlanService(registryId: string): boolean {
+  return TOKEN_PLAN_PRESETS.some(
+    (plan) => plan.account && (registryId === plan.id || registryId.startsWith(`${plan.id}-`)),
+  );
 }

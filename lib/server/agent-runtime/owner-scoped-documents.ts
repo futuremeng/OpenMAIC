@@ -9,10 +9,15 @@ import type { AppStage } from '@/lib/document-store/persistence-types';
 import { validateAppScene, validateAppStage } from '@/lib/document-store/validators';
 import {
   createOwnerBoundDocumentStore,
+  type CourseChangeStore,
+  type CourseEditStore,
   type CreateOnlyDocumentStore,
+  type DocumentConnection,
+  type SceneBatchStore,
   type StageRowStore,
 } from '@/lib/persistence/owner-bound-document-store';
 import { canonicalizeOwner, isOwnerRetiredError } from '@/lib/persistence/owner-merges';
+import { withOwnerTransaction, type OwnerTransaction } from '@/lib/persistence/owner-transaction';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import type { OwnerPrincipal } from '@/lib/server/identity/types';
 import type { AppScene } from '@/lib/types/stage';
@@ -26,6 +31,9 @@ export type OwnerScopedDocumentStore = DocumentStore<AppScene, AppStage> &
   DocumentFolderStore &
   StageFreshnessManifestStore &
   CreateOnlyDocumentStore<AppScene, AppStage> &
+  SceneBatchStore<AppScene> &
+  CourseChangeStore<AppScene, AppStage> &
+  CourseEditStore<AppScene> &
   StageRowStore<AppStage>;
 
 /**
@@ -46,14 +54,45 @@ export async function getOwnerScopedDocumentStore(
 ): Promise<OwnerScopedDocumentStore> {
   const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
   return ownerBoundStore(
-    pool,
+    { pool },
     owner,
     mutationFence,
   )(typeof owner === 'string' ? owner : owner.ownerId);
 }
 
+/**
+ * Run `body` as one write of the request's owner. Every operation of the store
+ * it is given joins the same transaction, so they commit together or not at
+ * all; what `body` throws rolls all of them back.
+ */
+export function withOwnerDocuments<T>(
+  principal: OwnerPrincipal,
+  body: (documents: OwnerScopedDocumentStore, tx: OwnerTransaction) => Promise<T>,
+): Promise<T> {
+  const { ownerId } = principal;
+  return withOwnerTransaction({ source: 'request', ownerId, principal }, (tx) =>
+    body(ownerBoundStore({ transaction: tx }, principal)(ownerId), tx),
+  );
+}
+
+/** The store for reading in a transaction the caller has open, without a second connection. */
+export function ownerDocumentsRead(
+  db: Queryable,
+  principal: OwnerPrincipal,
+): Pick<OwnerScopedDocumentStore, 'readScenes'> {
+  const { ownerId } = principal;
+  const transaction: OwnerTransaction = {
+    actor: { source: 'request', ownerId, principal },
+    db,
+    afterCommit: () => {
+      throw new Error('This store only reads');
+    },
+  };
+  return ownerBoundStore({ transaction }, principal)(ownerId);
+}
+
 function ownerBoundStore(
-  pool: Awaited<ReturnType<typeof getServerPersistenceProvider>>['pool'],
+  connection: DocumentConnection,
   owner: string | OwnerPrincipal,
   mutationFence?: (queryable: Queryable) => Promise<void>,
   generationRunId?: string,
@@ -64,7 +103,7 @@ function ownerBoundStore(
   return (ownerId) =>
     withPlainJsonDocumentWrites(
       createOwnerBoundDocumentStore<AppScene, AppStage>({
-        pool,
+        ...connection,
         ownerId,
         ...(principal ? { principal } : {}),
         validateScene: validateAppScene,
@@ -91,7 +130,7 @@ export async function getBackgroundDocumentStore(
   const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
   return forwardingDocumentStore(
     storedOwnerId,
-    ownerBoundStore(pool, storedOwnerId, mutationFence, generationRunId),
+    ownerBoundStore({ pool }, storedOwnerId, mutationFence, generationRunId),
     pool as unknown as Queryable,
   );
 }

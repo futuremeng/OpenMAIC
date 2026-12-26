@@ -46,8 +46,8 @@ export function isAgentRuntimeConfigured(): boolean {
  * records one for every course, so those facts exist whether or not the runtime
  * is enabled.
  *
- * The course library and folder routes (`/api/stages/**`, `/api/folders/**`)
- * gate on this too: they need the database and nothing the runtime adds.
+ * The course routes (`/api/stages/**`, `/api/stage-meta/**`) gate on this too:
+ * they need the database and nothing the runtime adds.
  */
 export function isServerPersistenceConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL?.trim());
@@ -137,14 +137,4 @@ export function shouldShowVocationalTestUi(): boolean {
  */
 export function isVideoExportEnabled(): boolean {
   return readBoolean(process.env.NEXT_PUBLIC_ENABLE_VIDEO_EXPORT);
-}
-
-/** Experimental PPTX import entry point. Default OFF. */
-export function isPptxImportEnabled(): boolean {
-  return readBoolean(process.env.NEXT_PUBLIC_ENABLE_PPTX_IMPORT);
-}
-
-/** Deployment-level exporter SDK rollout. Read on the server at request time. */
-export function isExporterSdkEnabled(): boolean {
-  return readBoolean(process.env.OPENMAIC_ENABLE_EXPORTER_SDK);
 }

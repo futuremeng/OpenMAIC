@@ -24,6 +24,7 @@ export type BuiltInProviderId =
   | 'tencent-hunyuan'
   | 'xiaomi'
   | 'tokendance'
+  | 'olive'
   | 'lemonade'
   | 'ollama'
   | 'chatgpt-plan';
@@ -228,4 +229,9 @@ export interface ModelConfig {
    * global fetch is used. Never set by client-side consumers.
    */
   fetchImpl?: typeof fetch;
+  /**
+   * Put around whatever sends the model's requests: `fetchImpl`, the global
+   * fetch or a provider's proxy. Never set by client-side consumers.
+   */
+  wrapFetch?: (send: typeof fetch) => typeof fetch;
 }
