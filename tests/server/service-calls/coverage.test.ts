@@ -88,6 +88,8 @@ const SENDERS: Record<string, string> = {
   'lib/model-settings/provider-checks.ts': IN_BROWSER,
   'lib/orchestration/registry/client.ts': IN_BROWSER,
   'lib/owner-settings/stores.ts': IN_BROWSER,
+  'lib/pbl/v2/haru/server.ts':
+    "the fork's Haru voice server: talks to the voice deployment the operator runs",
   'lib/pdf/alidocmind-client.ts': 'the SDK signs and sends, inside `serviceSdkCall`',
   'lib/pdf/pdf-providers.ts': 'downloads the images of a parsed document from their storage',
   'lib/persistence/asset-byte-store.ts': "the deployment's own object storage",

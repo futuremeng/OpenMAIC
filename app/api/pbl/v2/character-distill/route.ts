@@ -27,6 +27,7 @@ import type { NextRequest } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { apiError, apiSuccess, modelAuthorizationResponse } from '@/lib/server/api-response';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
+import { withRequestServiceCaller } from '@/lib/server/service-calls/request';
 import { createGenerationAiCall } from '@/lib/server/generation/ai-call';
 
 import {
@@ -40,7 +41,11 @@ const log = createLogger('PBL v2 Character Distill API');
 /** Source-material cap, enforced before any model resolution. */
 const MAX_SOURCE_MATERIAL_CHARS = 20000;
 
-export async function POST(req: NextRequest) {
+export function POST(req: NextRequest) {
+  return withRequestServiceCaller(req, () => handle(req));
+}
+
+async function handle(req: NextRequest): Promise<Response> {
   let body: CharacterDistillInput;
   try {
     body = (await req.json()) as CharacterDistillInput;

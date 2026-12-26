@@ -4,6 +4,7 @@ import type { NextRequest } from 'next/server';
 import { callLLM } from '@/lib/ai/llm';
 import { apiError, modelAuthorizationResponse } from '@/lib/server/api-response';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
+import { withRequestServiceCaller } from '@/lib/server/service-calls/request';
 import { trimmedPBLText } from '@/lib/pbl/v2/readers';
 
 /**
@@ -33,7 +34,11 @@ const SCRIPT_SYSTEM = `你是选题论证会答辩者的台词代笔。答辩者
 - 每句不超过 40 字,总长不超过 100 字
 - 回应主持人的问题,带一点实务经验的分量,不空`;
 
-export async function POST(request: NextRequest) {
+export function POST(request: NextRequest) {
+  return withRequestServiceCaller(request, () => handle(request));
+}
+
+async function handle(request: NextRequest): Promise<Response> {
   const body = (await request.json().catch(() => null)) as {
     mode?: unknown;
     trigger?: unknown;
